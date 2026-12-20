@@ -1,0 +1,2 @@
+# Lokales Vektormodell für die Bedeutungssuche (lädt PyTorch, einige hundert MB)
+sentence-transformers>=3.0

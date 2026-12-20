@@ -1,0 +1,22 @@
+{
+  "_hinweis": "Themenliste für die Trends. Die Redaktion kann Themen und Begriffe frei ändern; danach 'redenradar themen' ausführen. Begriffe sind Wortanfänge, Groß- und Kleinschreibung egal. Eine Rede zählt zu einem Thema, wenn mindestens 'min_treffer' Begriffe darin vorkommen.",
+  "min_treffer": 3,
+  "themen": {
+    "Rente": ["rente", "renten", "altersvorsorge", "rentenniveau", "haltelinie", "aktivrente", "frühstartrente", "rentenversicherung", "ruhestand"],
+    "Migration": ["migration", "migrant", "asyl", "flüchtling", "geflüchtet", "zurückweisung", "abschiebung", "einwanderung", "familiennachzug", "staatsangehörigkeit"],
+    "Klima und Energie": ["klima", "klimaschutz", "co2", "emission", "erneuerbar", "energiewende", "heizungsgesetz", "gebäudeenergie", "windkraft", "photovoltaik", "strompreis"],
+    "Bundeswehr und Verteidigung": ["bundeswehr", "wehrdienst", "wehrpflicht", "verteidigung", "nato", "aufrüstung", "soldat", "rüstung", "streitkräfte"],
+    "Ukraine und Russland": ["ukraine", "russland", "putin", "kyjiw", "kiew", "selenskyj", "taurus"],
+    "Haushalt und Schulden": ["haushalt", "schuldenbremse", "sondervermögen", "neuverschuldung", "kredit", "bundeshaushalt", "haushaltsloch"],
+    "Wirtschaft und Industrie": ["wirtschaft", "industrie", "mittelstand", "standort", "wettbewerbsfähig", "bürokratie", "unternehmen", "konjunktur", "rezession"],
+    "Steuern": ["steuer", "einkommensteuer", "erbschaftsteuer", "vermögensteuer", "mehrwertsteuer", "steuerentlastung", "solidaritätszuschlag"],
+    "Gesundheit und Pflege": ["gesundheit", "krankenhaus", "klinik", "pflege", "krankenkasse", "krankenversicherung", "arzt", "ärzt", "medikament"],
+    "Bürgergeld und Soziales": ["bürgergeld", "grundsicherung", "sozialstaat", "sozialleistung", "kindergrundsicherung", "armut", "mindestlohn"],
+    "Wohnen und Bauen": ["wohnung", "wohnen", "miete", "mietpreisbremse", "bauen", "neubau", "wohngeld"],
+    "Digitales und KI": ["digital", "künstliche intelligenz", "algorithm", "plattform", "datenschutz", "cyber", "breitband", "glasfaser"],
+    "Verkehr und Infrastruktur": ["bahn", "verkehr", "autobahn", "brücke", "deutschlandticket", "infrastruktur", "schiene"],
+    "Bildung und Forschung": ["bildung", "schule", "hochschule", "forschung", "bafög", "ausbildung", "kita"],
+    "Innere Sicherheit": ["polizei", "kriminalität", "extremismus", "terror", "sicherheitsbehörde", "messerangriff", "verfassungsschutz"],
+    "Landwirtschaft": ["landwirt", "landwirtschaft", "bauern", "agrardiesel", "tierhaltung", "ernährung"]
+  }
+}
