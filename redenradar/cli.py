@@ -15,6 +15,8 @@ def main():
     s = sub.add_parser("start", help="Web-Oberfläche starten")
     s.add_argument("--port", type=int, default=8000)
     s.add_argument("--host", default="127.0.0.1")
+    x = sub.add_parser("exportieren", help="Statische Demo für GitHub Pages erzeugen")
+    x.add_argument("--ziel", default="docs")
     a = sub.add_parser("alles", help="Laden, bauen, Vektoren berechnen")
     a.add_argument("--ohne-laden", action="store_true")
     args = ap.parse_args()
@@ -28,6 +30,9 @@ def main():
         embed.baue(db.verbinde())
     elif args.cmd == "themen":
         db.themen(db.verbinde())
+    elif args.cmd == "exportieren":
+        from . import export
+        export.exportiere(args.ziel)
     elif args.cmd == "alles":
         if not args.ohne_laden:
             fetch.alles()

@@ -1,165 +1,196 @@
 // Redenradar – Leseroberfläche. Reines JavaScript, keine Bibliotheken.
+// Läuft mit der Python-API oder, wenn window.REDENRADAR_STATISCH gesetzt ist, als statische Demo
+// mit vorberechneten JSON-Dateien im Ordner data/ (etwa auf GitHub Pages).
 {
 const $ = s => document.querySelector(s);
 const inhalt = $("#inhalt");
+const STATISCH = !!window.REDENRADAR_STATISCH;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const FARBE = {"CDU/CSU":"#1a1a1a","SPD":"#d9001b","Grüne":"#1f8a3a","FDP":"#c9a400","AfD":"#0a8fd0","Linke":"#b1286b","BSW":"#6e2459","fraktionslos":"#888"};
-const chip = f => f ? `<span class="chip" style="background:${FARBE[f] || "#777"}">${esc(f)}</span>` : "";
-const datum = d => d ? new Date(d + "T12:00:00").toLocaleDateString("de-DE", {day:"numeric", month:"long", year:"numeric"}) : "";
+const FARBE = {"CDU/CSU":"var(--cdu)","SPD":"#e3000f","Grüne":"#34a853","FDP":"#f5c400","AfD":"#009ee0","Linke":"#be3075","BSW":"#7d254f","fraktionslos":"#8e8e93"};
+const punkt = f => f ? `<span class="punkt" style="background:${FARBE[f] || "#8e8e93"}"></span>` : "";
+const datum = (d, kurz) => d ? new Date(d + "T12:00:00").toLocaleDateString("de-DE", kurz ? {day:"numeric", month:"short", year:"numeric"} : {day:"numeric", month:"long", year:"numeric"}) : "";
+const kuerze = (t, n) => t.length <= n ? t : t.slice(0, t.lastIndexOf(" ", n)) + " …";
 const zahl = n => Number(n || 0).toLocaleString("de-DE");
-const VOTUM_KLASSE = {"ja":"v-ja","nein":"v-nein","enthalten":"v-enthalten"};
+const CHEVRON = `<svg class="chevron" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5"/></svg>`;
+const VOTUM = {"ja":"v-ja","nein":"v-nein","enthalten":"v-enthalten"};
 let STAND = {};
 
+// ---------- Datenzugriff ----------
+const cache = {};
+const j = name => cache[name] ??= fetch(`data/${name}.json`).then(r => { if (!r.ok) throw new Error("Nicht gefunden"); return r.json(); });
+
 async function api(pfad, opt) {
+  if (STATISCH) return statisch(pfad, opt);
   const r = await fetch(pfad, opt);
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || `Fehler ${r.status}`);
   return r.json();
 }
-const laden = t => `<p class="laden">${esc(t || "Wird geladen …")}</p>`;
-const fehler = e => `<p class="hinweis">Das hat nicht geklappt: ${esc(e.message)}</p>`;
 
-// ---------- Start: Abgeordnete finden ----------
+async function statisch(pfad, opt) {
+  const u = new URL(pfad, "http://x"), p = u.pathname.split("/").filter(Boolean).slice(1), q = u.searchParams;
+  if (p[0] === "stand") return j("stand");
+  if (p[0] === "themen") return j("themen");
+  if (p[0] === "trends") return (await j("trends"))[q.get("thema")];
+  if (p[0] === "reden") return j(`rede/${p[1]}`);
+  if (p[0] === "abgeordnete" && !p[1]) {
+    const s = (q.get("q") || "").trim().toLowerCase();
+    return (await j("abgeordnete")).filter(m => !s || `${m.vorname} ${m.nachname}`.toLowerCase().includes(s)
+      || (m.wkr_name || "").toLowerCase().includes(s) || m.wkr_nummer === s).slice(0, +(q.get("limit") || 25));
+  }
+  if (p[0] === "abgeordnete" && p[2] === "reden") {
+    const t = q.get("thema");
+    return (await j(`reden/${p[1]}`)).filter(r => !t || r.themen.includes(t));
+  }
+  if (p[0] === "abgeordnete" && p[2] === "abstimmungen") return j(`abstimmungen/${p[1]}`);
+  if (p[0] === "abgeordnete") return j(`profil/${p[1]}`);
+  if (p[0] === "frage") return stichwortSuche(JSON.parse(opt.body));
+  throw new Error("Unbekannte Anfrage");
+}
+
+// Ersatz für die KI-Fragefunktion in der statischen Demo: Stichwortsuche über die Redeabschnitte
+async function stichwortSuche(f) {
+  const stamm = w => w.toLowerCase().slice(0, 6);
+  const STOPP = new Set("wird werden wurde gesagt sagen sagt dazu über ueber eine einer einen eines dass oder aber auch wie was wer wann warum welche welcher zum zur beim nicht noch mehr sehr haben hat sind sein ihre seine diese dieser dieses gibt steht stehen fraktion fraktionen bundestag".split(" "));
+  const woerter = [...new Set((f.frage.match(/[\p{L}\d]{4,}/gu) || []).filter(w => !STOPP.has(w.toLowerCase())).map(stamm))];
+  const treffer = (await j("abschnitte")).filter(a => (!f.mdb || a.redner_id === f.mdb) && (!f.fraktion || a.fraktion === f.fraktion)
+      && (!f.von || a.datum >= f.von) && (!f.bis || a.datum <= f.bis))
+    .map(a => { const t = a.text.toLowerCase(); return {a, n: woerter.filter(w => t.includes(w)).length}; })
+    .filter(x => x.n).sort((x, y) => y.n - x.n);
+  const gesehen = new Set(), belege = [];
+  for (const {a} of treffer) { if (gesehen.has(a.rede_id)) continue; gesehen.add(a.rede_id); belege.push({...a, zitat: a.text}); if (belege.length === 5) break; }
+  return {antwort: null, belege, hinweis: "In dieser Demo sucht der Redenradar nur nach Stichworten. In der vollen Version antwortet eine KI in zwei, drei Sätzen, und jedes Zitat wird gegen das Protokoll geprüft."};
+}
+
+const laden = () => `<p class="laden">Wird geladen …</p>`;
+const fehler = e => `<p class="hinweis">Das hat nicht geklappt: ${esc(e.message)}</p>`;
+const kopf = (titel, unter) => `<h1 class="titel">${esc(titel)}</h1>${unter ? `<p class="untertitel">${unter}</p>` : ""}`;
+
+// ---------- Abgeordnete ----------
 function start() {
-  inhalt.innerHTML = `
-    <p class="dach">Bundestag · seit ${esc(STAND.von ? new Date(STAND.von).getFullYear() : 2021)}</p>
-    <h1>Was hat Ihr Abgeordneter im Bundestag gesagt?</h1>
-    <p class="lead">Alle Reden seit Beginn der 20. Wahlperiode, durchsuchbar nach Name und Wahlkreis, mit dem Abstimmungsverhalten daneben.</p>
-    <form class="feld" id="f-suche" role="search">
-      <input type="search" id="q-mdb" placeholder="Name, Wahlkreis oder Wahlkreisnummer" aria-label="Abgeordnete suchen" autocomplete="off">
-      <button>Suchen</button>
+  inhalt.innerHTML = `${kopf("Abgeordnete", "Was hat Ihr Abgeordneter im Bundestag gesagt, und wie hat er abgestimmt?")}
+    <form class="suchfeld" role="search" onsubmit="return false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input type="search" id="q-mdb" placeholder="Name oder Wahlkreis" aria-label="Abgeordnete suchen" autocomplete="off" enterkeyhint="search">
     </form>
-    <ul class="liste" id="treffer" aria-live="polite"></ul>`;
+    <ul class="gruppe" id="treffer" aria-live="polite"></ul>`;
   const q = $("#q-mdb");
   let t;
   const suche = async () => {
-    const liste = await api(`/api/abgeordnete?q=${encodeURIComponent(q.value)}&limit=25`).catch(e => (inhalt.insertAdjacentHTML("beforeend", fehler(e)), []));
-    $("#treffer").innerHTML = liste.map(m => `<li class="treffer"><a href="#mdb/${esc(m.id)}">
-      <div><h3>${esc([m.titel, m.vorname, m.nachname].filter(Boolean).join(" "))}</h3>
-      <span class="meta">${m.wkr_name ? `Wahlkreis ${esc(m.wkr_nummer)} ${esc(m.wkr_name)}` : `Landesliste ${esc(m.wkr_land || "")}`} · ${zahl(m.reden)} Reden</span></div>
-      ${chip(m.fraktion)}</a></li>`).join("") || `<li class="meta">Niemand gefunden.</li>`;
+    const liste = await api(`/api/abgeordnete?q=${encodeURIComponent(q.value)}&limit=25`).catch(() => []);
+    $("#treffer").innerHTML = liste.map(m => `<li><a class="zeile" href="#mdb/${esc(m.id)}">
+      <div class="haupt">${esc([m.titel, m.vorname, m.nachname].filter(Boolean).join(" "))}
+        <div class="neben">${punkt(m.fraktion)}${esc(m.fraktion || "")} · ${m.wkr_name ? esc(m.wkr_name) : `Landesliste ${esc(m.wkr_land || "")}`}</div></div>
+      <span class="wert">${zahl(m.reden)}</span>${CHEVRON}</a></li>`).join("") || `<li><p class="leer">Niemand gefunden.</p></li>`;
   };
-  q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(suche, 200); });
-  $("#f-suche").addEventListener("submit", e => { e.preventDefault(); suche(); });
-  q.focus();
+  q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(suche, 150); });
   suche();
 }
 
-// ---------- Profil ----------
 async function profil(id, reiter = "reden") {
   inhalt.innerHTML = laden();
   let p;
   try { p = await api(`/api/abgeordnete/${encodeURIComponent(id)}`); } catch (e) { inhalt.innerHTML = fehler(e); return; }
   const a = p.aktuell || {};
   const name = [p.titel, p.vorname, p.nachname].filter(Boolean).join(" ");
-  const max = Math.max(1, ...p.themen.map(t => t.reden));
   document.title = `${name} – Redenradar`;
-  inhalt.innerHTML = `
-    <p class="dach">${esc(a.fraktion || p.partei)} · ${a.wkr_name ? `Wahlkreis ${esc(a.wkr_nummer)} ${esc(a.wkr_name)}` : `über die Landesliste ${esc(a.wkr_land || "")}`}</p>
-    <h1>${esc(name)}</h1>
+  inhalt.innerHTML = `<a class="zurueck" href="#start">‹ Abgeordnete</a>
+    ${kopf(name, `${punkt(a.fraktion)}${esc(a.fraktion || p.partei)} · ${a.wkr_name ? `Wahlkreis ${esc(a.wkr_name)}` : `Landesliste ${esc(a.wkr_land || "")}`}`)}
     <div class="zahlen">
-      <div><b>${zahl(p.reden)}</b><span>Reden seit 2021</span></div>
-      <div><b>${zahl(p.woerter)}</b><span>gesprochene Wörter</span></div>
-      <div><b>${p.bis ? esc(datum(p.bis)) : "–"}</b><span>letzte Rede</span></div>
+      <div><b>${zahl(p.reden)}</b><span>Reden</span></div>
+      <div><b>${zahl(p.woerter)}</b><span>Wörter</span></div>
+      <div><b>${p.bis ? esc(new Date(p.bis + "T12:00:00").toLocaleDateString("de-DE")) : "–"}</b><span>Letzte Rede</span></div>
     </div>
-    ${p.themen.length ? `<h2>Worüber ${esc(p.vorname)} ${esc(p.nachname)} spricht</h2>
-    <div class="balken">${p.themen.map(t => `<button data-thema="${esc(t.thema)}">${esc(t.thema)}</button>
-      <i style="width:${(100 * t.reden / max).toFixed(0)}%"></i><span>${t.reden}</span>`).join("")}</div>
-    <p class="meta">Anzahl Reden je Thema. Ein Klick zeigt die Reden dazu.</p>` : ""}
-    <div class="reiter" role="tablist">
+    <div class="segment voll" role="tablist">
       <button role="tab" data-r="reden">Reden</button>
-      <button role="tab" data-r="abstimmungen">Rede und Abstimmung</button>
+      <button role="tab" data-r="abstimmungen">Abstimmungen</button>
       <button role="tab" data-r="frage">Fragen</button>
     </div>
     <div id="reiter-inhalt"></div>`;
-  inhalt.querySelectorAll(".reiter button").forEach(b => b.addEventListener("click", () => location.hash = `mdb/${id}/${b.dataset.r}`));
-  inhalt.querySelectorAll("[data-thema]").forEach(b => b.addEventListener("click", () => zeigeReden(id, b.dataset.thema)));
-  inhalt.querySelectorAll(".reiter button").forEach(b => b.setAttribute("aria-selected", b.dataset.r === reiter));
-  if (reiter === "abstimmungen") abstimmungen(id, p);
+  inhalt.querySelectorAll("[data-r]").forEach(b => {
+    b.setAttribute("aria-selected", b.dataset.r === reiter);
+    b.addEventListener("click", () => location.hash = `mdb/${id}/${b.dataset.r}`);
+  });
+  if (reiter === "abstimmungen") abstimmungen(id);
   else if (reiter === "frage") frageForm($("#reiter-inhalt"), {mdb: id, name});
-  else zeigeReden(id);
+  else redenListe(id, p.themen);
 }
 
-async function zeigeReden(id, thema) {
+async function redenListe(id, themen, thema) {
   const ziel = $("#reiter-inhalt");
-  inhalt.querySelectorAll(".reiter button").forEach(b => b.setAttribute("aria-selected", b.dataset.r === "reden"));
-  ziel.innerHTML = laden();
   const reden = await api(`/api/abgeordnete/${encodeURIComponent(id)}/reden${thema ? `?thema=${encodeURIComponent(thema)}` : ""}`);
-  ziel.innerHTML = `${thema ? `<p class="meta" style="margin-top:14px">Reden zum Thema <b>${esc(thema)}</b> · <a href="#mdb/${esc(id)}/reden">alle zeigen</a></p>` : ""}
-    <ul class="liste">${reden.map(r => `<li><details class="rede" data-id="${esc(r.id)}"><summary>
-      <p class="dach">${esc(datum(r.datum))} · ${zahl(r.woerter)} Wörter</p>
-      <h3>${esc(r.top || "Rede im Plenum")}</h3>
-      <p class="auszug">${esc(r.anfang)} …</p></summary>
+  ziel.innerHTML = `${themen.length ? `<div class="chips" role="group" aria-label="Nach Thema filtern">
+      <button aria-pressed="${!thema}" data-t="">Alle</button>
+      ${themen.map(t => `<button aria-pressed="${t.thema === thema}" data-t="${esc(t.thema)}">${esc(t.thema)}<small>${t.reden}</small></button>`).join("")}</div>` : ""}
+    <ul class="gruppe">${reden.map(r => `<li><details class="rede" data-id="${esc(r.id)}"><summary>
+      <div class="datum">${esc(datum(r.datum))} · ${zahl(r.woerter)} Wörter</div>
+      <div class="top">${esc(r.top || "Rede im Plenum")}</div>
+      <p class="auszug">${esc(r.anfang)}</p></summary>
       <div class="volltext">Wird geladen …</div>
-      <p class="meta"><a href="${esc(r.link)}" target="_blank" rel="noopener">Amtliches Protokoll (PDF)</a></p>
-    </details></li>`).join("") || `<li class="meta">Keine Reden gefunden.</li>`}</ul>`;
-  if (thema) ziel.scrollIntoView();
+      <a class="link" href="${esc(r.link)}" target="_blank" rel="noopener">Amtliches Protokoll öffnen</a>
+    </details></li>`).join("") || `<li><p class="leer">Keine Reden gefunden.</p></li>`}</ul>`;
+  ziel.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => redenListe(id, themen, b.dataset.t || null)));
   ziel.querySelectorAll("details.rede").forEach(d => d.addEventListener("toggle", async () => {
     if (!d.open || d.dataset.geladen) return;
-    const r = await api(`/api/reden/${encodeURIComponent(d.dataset.id)}`);
-    d.querySelector(".volltext").textContent = r.text;
+    d.querySelector(".volltext").textContent = (await api(`/api/reden/${encodeURIComponent(d.dataset.id)}`)).text;
     d.dataset.geladen = 1;
   }));
 }
 
-async function abstimmungen(id, p) {
+async function abstimmungen(id) {
   const ziel = $("#reiter-inhalt");
-  ziel.innerHTML = laden("Abstimmungen und passende Redestellen werden gesucht …");
+  ziel.innerHTML = laden();
   let liste;
   try { liste = await api(`/api/abgeordnete/${encodeURIComponent(id)}/abstimmungen`); } catch (e) { ziel.innerHTML = fehler(e); return; }
-  ziel.innerHTML = `<p class="hinweis" style="margin-top:16px">Links das Votum bei der namentlichen Abstimmung, rechts die Stellen aus den eigenen Reden, die inhaltlich am besten passen. Wir bewerten nicht, ob beides zusammenpasst.</p>
-    <ul class="liste">${liste.map(x => {
+  ziel.innerHTML = `<ul class="gruppe">${liste.map(x => {
       const v = x.votum || "nicht abgegeben";
-      const vert = Object.entries(x.fraktion_verteilung).map(([k, n]) => `${n}× ${k}`).join(", ");
-      return `<li class="abst"><div>
-        <div class="abst-kopf"><div><p class="dach">${esc(datum(x.abstimmung.datum))}</p><h3>${esc(x.abstimmung.titel)}</h3></div>
-        <span class="votum ${VOTUM_KLASSE[v] || "v-nicht"}">${esc(v)}</span></div>
-        <p class="meta">${esc(x.abstimmung.beschreibung.slice(0, 280))}${x.abstimmung.beschreibung.length > 280 ? " …" : ""}</p>
-        <p class="meta">Fraktion ${esc(x.fraktion || "")}: ${esc(vert)} · <a href="${esc(x.abstimmung.url)}" target="_blank" rel="noopener">Details zur Abstimmung</a></p></div>
-        <div>${x.redestellen.map(r => `<blockquote>${esc(r.text.slice(0, 420))}${r.text.length > 420 ? " …" : ""}
-          <footer>${esc(datum(r.datum))} · ${esc(r.top.slice(0, 90))} · <a href="${esc(r.link)}" target="_blank" rel="noopener">Protokoll</a></footer></blockquote>`).join("")
-          || `<p class="meta">Keine passende Redestelle gefunden.</p>`}</div></li>`;
-    }).join("") || `<li class="meta">Keine namentlichen Abstimmungen gefunden.</li>`}</ul>`;
+      const r = x.redestellen[0];
+      return `<li class="abst"><div class="abst-kopf"><div>
+          <div class="rede"><div class="datum">${esc(datum(x.abstimmung.datum))}</div></div>
+          <h3>${esc(x.abstimmung.titel)}</h3></div>
+          <span class="pille ${VOTUM[v] || "v-nicht"}">${esc(v[0].toUpperCase() + v.slice(1))}</span></div>
+        ${r ? `<div class="aus-reden"><q>${esc(kuerze(r.text, 260))}</q>
+          <div class="neben"><a href="${esc(r.link)}" target="_blank" rel="noopener">Rede vom ${esc(datum(r.datum, true))}</a></div></div>`
+          : `<div class="neben" style="margin-top:6px">Keine Rede zum Thema gefunden.</div>`}
+      </li>`;
+    }).join("") || `<li><p class="leer">Keine namentlichen Abstimmungen.</p></li>`}</ul>
+    <p class="fussnote">Votum bei der namentlichen Abstimmung und die passendste Stelle aus den eigenen Reden. Ob beides zusammenpasst, bewerten wir nicht.</p>`;
 }
 
 // ---------- Fragen ----------
 function frageSeite() {
-  inhalt.innerHTML = `<p class="dach">Fragen an den Bundestag</p>
-    <h1>Was sagen die Fraktionen zur Rente, zur Schuldenbremse, zum Wehrdienst?</h1>
-    <p class="lead">Stellen Sie eine Frage. Die Antwort stützt sich nur auf die Reden im Plenum und zeigt die Belege im Wortlaut.</p>
-    <div id="frage-box"></div>`;
+  inhalt.innerHTML = `${kopf("Fragen", "Fragen Sie, was im Bundestag gesagt wurde. Die Antwort zeigt die Belege im Wortlaut.")}<div id="frage-box"></div>`;
   frageForm($("#frage-box"), {});
 }
 
 function frageForm(ziel, {mdb, name}) {
   const fr = Object.keys(FARBE).filter(f => f !== "fraktionslos");
-  ziel.innerHTML = `<form id="f-frage" style="margin-top:16px">
-      <label class="meta" for="frage-text">${name ? `Frage an die Reden von ${esc(name)}` : "Ihre Frage"}</label>
-      <textarea id="frage-text" maxlength="300" placeholder="${name ? "Zum Beispiel: Wie steht sie zur Wehrpflicht?" : "Zum Beispiel: Wie begründet die SPD die Haltelinie bei der Rente?"}"></textarea>
-      <div class="feld">
+  ziel.innerHTML = `<form id="f-frage">
+      <label class="kopfzeile" for="frage-text" style="display:block;margin-left:0">${name ? `Frage an die Reden von ${esc(name)}` : "Ihre Frage"}</label>
+      <textarea id="frage-text" maxlength="300" placeholder="${name ? "Wie steht sie zur Wehrpflicht?" : "Wie begründet die SPD die Haltelinie bei der Rente?"}"></textarea>
+      <div class="felder">
         ${mdb ? "" : `<select id="frage-fraktion" aria-label="Fraktion"><option value="">Alle Fraktionen</option>${fr.map(f => `<option>${esc(f)}</option>`).join("")}</select>`}
-        <input type="date" id="frage-von" aria-label="Von" title="Von">
-        <input type="date" id="frage-bis" aria-label="Bis" title="Bis">
-        <button id="frage-los">Antwort suchen</button>
-      </div></form>
+        <input type="date" id="frage-von" aria-label="Von">
+        <input type="date" id="frage-bis" aria-label="Bis">
+      </div>
+      <button class="knopf" id="frage-los">Antwort suchen</button></form>
     <div id="antwort" aria-live="polite"></div>`;
   $("#f-frage").addEventListener("submit", async e => {
     e.preventDefault();
     const text = $("#frage-text").value.trim();
     if (text.length < 3) return;
     const knopf = $("#frage-los"); knopf.disabled = true;
-    $("#antwort").innerHTML = laden("Reden werden durchsucht …");
+    $("#antwort").innerHTML = laden();
     try {
       const r = await api("/api/frage", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
         frage: text, mdb: mdb || null, fraktion: $("#frage-fraktion")?.value || null,
         von: $("#frage-von").value || null, bis: $("#frage-bis").value || null})});
       $("#antwort").innerHTML = `
-        ${r.antwort ? `<p class="antwort">${esc(r.antwort)}</p>` : ""}
+        ${r.antwort ? `<h2 class="kopfzeile">Antwort</h2><div class="karte"><p class="antwort">${esc(r.antwort)}</p></div>` : ""}
         ${r.hinweis ? `<p class="hinweis">${esc(r.hinweis)}</p>` : ""}
-        ${r.belege.length ? `<h2>Belege im Wortlaut</h2>` : ""}
-        ${r.belege.map(b => `<blockquote>„${esc(b.zitat)}“
-          <footer><a href="#mdb/${esc(b.redner_id)}">${esc(b.name)}</a> ${chip(b.fraktion)} · ${esc(datum(b.datum))} · ${esc((b.top || "").slice(0, 90))} ·
-          <a href="${esc(b.link)}" target="_blank" rel="noopener">Protokoll</a></footer></blockquote>`).join("")}
-        ${r.modell ? `<p class="hinweis">Antwort mit KI erstellt. Jedes Zitat wurde automatisch gegen das Protokoll geprüft${r.verworfen ? `, ${r.verworfen} nicht wörtliche Zitate wurden verworfen` : ""}. Maßgeblich ist das amtliche Protokoll.</p>` : ""}`;
+        ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat"><q>${esc(b.zitat)}</q>
+          <div class="quelle"><a href="#mdb/${esc(b.redner_id)}">${punkt(b.fraktion)}${esc(b.name)}</a><span>${esc(datum(b.datum, true))}</span>
+          <a href="${esc(b.link)}" target="_blank" rel="noopener">Protokoll</a></div></li>`).join("")}</ul>` : `<p class="hinweis">Keine passende Stelle gefunden.</p>`}
+        ${r.modell ? `<p class="fussnote">Antwort mit KI erstellt. Jedes Zitat wurde automatisch gegen das Protokoll geprüft.</p>` : ""}`;
     } catch (err) { $("#antwort").innerHTML = fehler(err); }
     knopf.disabled = false;
   });
@@ -168,42 +199,38 @@ function frageForm(ziel, {mdb, name}) {
 // ---------- Themen ----------
 async function themenSeite(gewaehlt) {
   inhalt.innerHTML = laden();
-  const liste = await api("/api/themen");
+  const liste = (await api("/api/themen")).filter(t => t.reden > 0);
   gewaehlt = gewaehlt || liste.slice().sort((a, b) => b.reden - a.reden)[0]?.thema;
-  inhalt.innerHTML = `<p class="dach">Themen im Bundestag</p>
-    <h1>Wer redet wie viel worüber?</h1>
-    <p class="lead">Anteil der Redezeit jeder Fraktion, gemessen in gesprochenen Wörtern, der auf ein Thema entfällt. Je Quartal.</p>
-    <div class="themenwahl">${liste.map(t => `<button aria-pressed="${t.thema === gewaehlt}" data-t="${esc(t.thema)}">${esc(t.thema)}</button>`).join("")}</div>
-    <h2 id="t-titel"></h2>
-    <div class="diagramm"><svg id="kurve" role="img"></svg></div>
-    <p class="meta">Eine Rede zählt zu einem Thema, wenn darin mindestens drei Begriffe aus der Themenliste vorkommen. Die Liste pflegt die Redaktion.</p>`;
+  inhalt.innerHTML = `${kopf("Themen", "Welcher Anteil ihrer Redezeit entfällt bei jeder Fraktion auf ein Thema, je Quartal.")}
+    <div class="chips" role="group" aria-label="Thema wählen">${liste.map(t => `<button aria-pressed="${t.thema === gewaehlt}" data-t="${esc(t.thema)}">${esc(t.thema)}</button>`).join("")}</div>
+    <div class="karte diagramm"><svg id="kurve" role="img"></svg></div>
+    <p class="fussnote">Eine Rede zählt zu einem Thema, wenn darin mindestens drei Begriffe aus der Themenliste der Redaktion vorkommen.</p>`;
   inhalt.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => location.hash = `themen/${encodeURIComponent(b.dataset.t)}`));
   if (!gewaehlt) return;
   const d = await api(`/api/trends?thema=${encodeURIComponent(gewaehlt)}`);
-  $("#t-titel").textContent = gewaehlt;
   const svg = $("#kurve");
-  svg.setAttribute("aria-label", `Liniendiagramm: Anteil der Redezeit zum Thema ${gewaehlt} je Fraktion`);
+  svg.setAttribute("aria-label", `Anteil der Redezeit zum Thema ${gewaehlt} je Fraktion und Quartal`);
   const zeichne = () => {
-    const W = svg.clientWidth, H = svg.clientHeight, m = {l: 40, r: 110, t: 10, b: 30};
+    const W = svg.clientWidth, H = svg.clientHeight, m = {l: 36, r: 96, t: 8, b: 26};
     const n = d.perioden.length, maxV = Math.max(5, ...d.reihen.flatMap(r => r.werte.filter(v => v != null)));
     const x = i => m.l + (n > 1 ? i / (n - 1) : .5) * (W - m.l - m.r), y = v => H - m.b - v / maxV * (H - m.t - m.b);
     let h = "";
-    const schritte = 4;
-    for (let s = 0; s <= schritte; s++) { const v = maxV * s / schritte;
-      h += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e3e3"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(0)} %</text>`; }
-    const jede = Math.ceil(n / Math.max(1, Math.floor((W - m.l - m.r) / 70)));
-    d.perioden.forEach((p, i) => { if (i % jede === 0) h += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(p)}</text>`; });
+    for (let s = 0; s <= 4; s++) { const v = maxV * s / 4;
+      h += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--trenner)" stroke-width=".5"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(0)} %</text>`; }
+    const jede = Math.ceil(n / Math.max(1, Math.floor((W - m.l - m.r) / 64)));
+    d.perioden.forEach((p, i) => { if (i % jede === 0) h += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p)}</text>`; });
     const enden = [];
     d.reihen.forEach(r => {
       const pkt = r.werte.map((v, i) => v == null ? null : [x(i), y(v)]);
       const pfad = pkt.reduce((s, q, i) => q ? s + `${s && pkt[i - 1] ? "L" : "M"}${q[0].toFixed(1)},${q[1].toFixed(1)}` : s, "");
-      const f = FARBE[r.fraktion] || "#777";
-      h += `<path d="${pfad}" fill="none" stroke="${f}" stroke-width="2.5"/>` + pkt.filter(Boolean).map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="${f}"/>`).join("");
+      const f = FARBE[r.fraktion] || "#8e8e93";
+      h += `<path d="${pfad}" fill="none" stroke="${f}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
       const letzt = pkt.filter(Boolean).pop();
-      if (letzt) enden.push({y: letzt[1], f, t: r.fraktion});
+      if (letzt) { h += `<circle cx="${letzt[0]}" cy="${letzt[1]}" r="3.5" fill="${f}"/>`; enden.push({y: letzt[1], f, t: r.fraktion}); }
     });
-    enden.sort((a, b) => a.y - b.y).forEach((e, i, arr) => { if (i && e.y - arr[i - 1].y < 15) e.y = arr[i - 1].y + 15;
-      h += `<text class="lab" x="${W - m.r + 8}" y="${e.y + 4}" style="fill:${e.f}">${esc(e.t)}</text>`; });
+    enden.sort((a, b) => a.y - b.y).forEach((e, i, arr) => { if (i && e.y - arr[i - 1].y < 15) e.y = arr[i - 1].y + 15; });
+    const ueber = enden.length ? Math.max(0, enden[enden.length - 1].y - (H - m.b)) : 0;
+    enden.forEach(e => h += `<text class="lab" x="${W - m.r + 8}" y="${e.y - ueber + 4}" style="fill:${e.f}">${esc(e.t)}</text>`);
     svg.innerHTML = h;
   };
   zeichne();
@@ -213,10 +240,10 @@ async function themenSeite(gewaehlt) {
 // ---------- Navigation ----------
 function route() {
   const [teil, id, sub] = decodeURIComponent(location.hash.slice(1)).split("/");
-  document.querySelectorAll("[data-nav]").forEach(a => a.toggleAttribute("aria-current", false));
   const nav = teil === "frage" ? "frage" : teil === "themen" ? "themen" : "start";
-  document.querySelector(`[data-nav=${nav}]`).setAttribute("aria-current", "page");
-  document.title = "Redenradar: Der Bundestag in seinen eigenen Worten";
+  document.querySelectorAll("[data-nav]").forEach(a => a.toggleAttribute("aria-current", false));
+  document.querySelectorAll(`[data-nav=${nav}]`).forEach(a => a.setAttribute("aria-current", "page"));
+  document.title = "Redenradar";
   if (teil === "mdb" && id) profil(id, sub);
   else if (teil === "frage") frageSeite();
   else if (teil === "themen") themenSeite(id);
@@ -224,8 +251,13 @@ function route() {
   window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
+if (STATISCH) {
+  const h = $("#demo-hinweis");
+  h.hidden = false;
+  h.innerHTML = `<p class="demo"><b>Demo mit fiktiven Daten.</b> Abgeordnete und Redetexte sind erfunden und dienen nur zur Vorführung.</p>`;
+}
 api("/api/stand").then(s => {
   STAND = s;
-  $("#stand").textContent = `Stand: ${zahl(s.reden)} Reden aus ${zahl(s.sitzungen)} Sitzungen, ${datum(s.von)} bis ${datum(s.bis)}, ${zahl(s.abstimmungen)} namentliche Abstimmungen.`;
+  $("#stand").textContent = `Stand: ${zahl(s.reden)} Reden aus ${zahl(s.sitzungen)} Sitzungen, ${datum(s.von)} bis ${datum(s.bis)}.`;
 }).catch(() => {}).finally(route);
 }

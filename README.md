@@ -31,6 +31,27 @@ python tests/erzeuge_beispieldaten.py demo/raw
 python -m redenradar bauen && python -m redenradar vektoren && python -m redenradar start
 ```
 
+## Gestaltung
+
+Die Oberfläche folgt Apples Human Interface Guidelines: Systemschrift, große Titel, gruppierte Listen,
+Segment-Steuerung, Tab-Leiste unten auf dem Handy, Tippflächen ab 44 Punkt, heller und dunkler Modus
+mit Systemfarben. Keine Bibliotheken, keine externen Schriften.
+
+## Öffentliche Demo (GitHub Pages)
+
+Der Ordner `docs/` enthält eine statische Demo mit **fiktiven** Abgeordneten und Redetexten.
+Sie braucht keinen Server; statt der KI-Fragefunktion sucht sie nach Stichworten.
+Neu erzeugen:
+
+```bash
+export REDENRADAR_DATA=demo EMBED_BACKEND=hash
+python tests/erzeuge_beispieldaten.py demo/raw
+python -m redenradar bauen && python -m redenradar vektoren
+python -m redenradar exportieren --ziel docs
+```
+
+Freischalten: im Repository unter Settings → Pages bei Source „Deploy from a branch“, Branch `main`, Ordner `/docs` wählen.
+
 ## Befehle
 
 | Befehl | Was passiert |
@@ -41,6 +62,7 @@ python -m redenradar bauen && python -m redenradar vektoren && python -m redenra
 | `python -m redenradar themen` | Themen neu zuordnen, nachdem `themen.json` geändert wurde |
 | `python -m redenradar alles` | laden, bauen, Vektoren |
 | `python -m redenradar start` | Web-Oberfläche und API starten |
+| `python -m redenradar exportieren --ziel docs` | statische Demo erzeugen |
 
 Für den laufenden Betrieb reicht es, `alles` einmal pro Sitzungswoche laufen zu lassen.
 
@@ -102,5 +124,5 @@ Die Tests laufen mit fiktiven Personen und Redetexten (`tests/erzeuge_beispielda
 - Lizenz- und Nutzungsbedingungen der DIP-API rechtlich prüfen lassen.
 - Schwellenwert `ABGLEICH_MIN` und Themenbegriffe am echten Bestand mit der Redaktion kalibrieren.
 - Stichproben der KI-Antworten redaktionell abnehmen; Prompt in `fragen.py`.
-- Gestaltung mit dem Produktteam an faz.net angleichen (Hausschriften, Paywall-Einbindung, F+).
+- Paywall-Einbindung mit dem Produktteam klären.
 - Ältere Wahlperioden (vor 2017 anderes XML-Format) brauchen einen zweiten Parser.

@@ -1,0 +1,136 @@
+/* Redenradar – Gestaltung nach Apples Human Interface Guidelines:
+   Systemschrift, große Titel, gruppierte Listen, Segment-Steuerung, Tippflächen ab 44 pt,
+   Systemfarben mit hellem und dunklem Modus, zurückhaltende Animation. */
+:root{
+  --bg:#f2f2f7; --karte:#fff; --label:#000; --label2:rgba(60,60,67,.6); --label3:rgba(60,60,67,.3);
+  --trenner:rgba(60,60,67,.29); --fuell:rgba(118,118,128,.12); --tint:#007aff;
+  --gruen:#34c759; --rot:#ff3b30; --grau:#8e8e93; --balken:#007aff;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --r:12px; --cdu:#1c1c1e;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#000; --karte:#1c1c1e; --label:#fff; --label2:rgba(235,235,245,.6); --label3:rgba(235,235,245,.3);
+  --trenner:rgba(84,84,88,.65); --fuell:rgba(118,118,128,.24); --tint:#0a84ff;
+  --gruen:#30d158; --cdu:#aeaeb2; --rot:#ff453a; --grau:#8e8e93; --balken:#0a84ff;
+}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--label);font:17px/1.47 var(--font);-webkit-font-smoothing:antialiased;overflow-x:clip}
+.w{max-width:760px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left))}
+a{color:var(--tint);text-decoration:none}
+:focus-visible{outline:3px solid var(--tint);outline-offset:2px;border-radius:6px}
+[hidden]{display:none!important}
+
+/* Navigationsleiste */
+.leiste{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 80%,transparent);
+  backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--trenner)}
+.leiste-innen{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding-top:env(safe-area-inset-top)}
+.marke{font-weight:600;font-size:17px;color:var(--label)}
+
+/* Segment-Steuerung */
+.segment{display:inline-flex;background:var(--fuell);border-radius:9px;padding:2px;gap:2px}
+.segment a,.segment button{all:unset;cursor:pointer;font:500 13px var(--font);color:var(--label);padding:6px 14px;border-radius:7px;text-align:center;min-height:20px;flex:1}
+.segment [aria-current=page],.segment [aria-selected=true]{background:var(--karte);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
+.segment a:focus-visible,.segment button:focus-visible{outline:3px solid var(--tint)}
+.segment.voll{display:flex;margin:20px 0 8px}
+
+/* Tab-Leiste unten auf dem Handy */
+.tabbar{display:none}
+@media(max-width:640px){
+  .segment.oben{display:none}
+  .tabbar{display:flex;position:fixed;inset:auto 0 0 0;z-index:10;background:color-mix(in srgb,var(--karte) 85%,transparent);
+    backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--trenner);
+    padding-bottom:env(safe-area-inset-bottom)}
+  .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 5px;font:500 10px var(--font);color:var(--grau);min-height:49px}
+  .tabbar svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar [aria-current=page]{color:var(--tint)}
+  body{padding-bottom:84px}
+}
+
+/* Typografie */
+main{padding-top:8px;padding-bottom:40px;min-height:60vh}
+.titel{font-size:34px;line-height:1.2;font-weight:700;letter-spacing:.01em;margin:18px 0 4px}
+.untertitel{color:var(--label2);margin:0 0 18px;font-size:17px}
+.abschnitt{font-size:22px;font-weight:700;margin:30px 0 8px}
+.kopfzeile{font-size:13px;color:var(--label2);text-transform:uppercase;letter-spacing:.02em;margin:24px 16px 6px}
+.fussnote{font-size:13px;color:var(--label2);margin:6px 16px 0}
+.zurueck{display:inline-flex;align-items:center;gap:4px;min-height:44px;font-size:17px}
+
+/* Suchfeld */
+.suchfeld{position:relative;margin:4px 0 8px}
+.suchfeld svg{position:absolute;left:10px;top:50%;width:17px;height:17px;transform:translateY(-50%);stroke:var(--label2);fill:none;stroke-width:2}
+input[type=search],input[type=date],select,textarea{font:17px var(--font);color:var(--label);background:var(--fuell);border:0;border-radius:10px;padding:10px 12px;min-height:44px;width:100%;-webkit-appearance:none;appearance:none}
+input[type=search]{padding-left:34px}
+textarea{background:var(--karte);min-height:96px;resize:vertical;line-height:1.4;display:block}
+select{background-image:linear-gradient(45deg,transparent 50%,var(--label2) 50%),linear-gradient(135deg,var(--label2) 50%,transparent 50%);
+  background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
+
+/* Gruppierte Listen */
+.gruppe{background:var(--karte);border-radius:var(--r);overflow:hidden;margin:0;padding:0;list-style:none}
+.gruppe>li{position:relative}
+.gruppe>li+li::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--trenner)}
+.zeile{display:flex;align-items:center;gap:12px;padding:11px 16px;min-height:44px;color:var(--label)}
+.zeile .haupt{flex:1}
+.zeile .neben{font-size:15px;color:var(--label2)}
+.zeile .wert{color:var(--label2);font-size:15px}
+.chevron{width:8px;height:13px;flex:none;stroke:var(--label3);fill:none;stroke-width:2.2}
+a.zeile:active,button.zeile:active{background:var(--fuell)}
+.punkt{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:1px}
+
+/* Kennzahlen */
+.zahlen{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--karte);border-radius:var(--r);margin-top:8px}
+.zahlen div{padding:14px 16px}
+.zahlen div+div{border-left:.5px solid var(--trenner)}
+.zahlen b{display:block;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.zahlen span{font-size:13px;color:var(--label2)}
+
+/* Chips (Filter) */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;font:500 15px var(--font);color:var(--label);background:var(--karte);border:0;border-radius:18px;padding:0 14px;min-height:36px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--tint);color:#fff}
+.chips small{color:inherit;opacity:.6;margin-left:4px}
+
+/* Reden */
+details.rede summary{list-style:none;cursor:pointer;padding:11px 16px;display:block}
+details.rede summary::-webkit-details-marker{display:none}
+.rede .datum{font-size:13px;color:var(--label2)}
+.rede .top{font-weight:600;margin:2px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rede .auszug{font-size:15px;color:var(--label2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.rede[open] .auszug{display:none}
+.volltext{white-space:pre-line;font-size:16px;line-height:1.55;padding:0 16px 8px}
+.link{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;font-size:15px}
+
+/* Knöpfe */
+.knopf{font:600 17px var(--font);color:#fff;background:var(--tint);border:0;border-radius:12px;min-height:50px;width:100%;cursor:pointer}
+.knopf:disabled{opacity:.4}
+.felder{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+@media(max-width:640px){.felder{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.felder select{grid-column:1/-1}}
+
+/* Antworten und Zitate */
+.karte{background:var(--karte);border-radius:var(--r);padding:16px}
+.antwort{font-size:19px;line-height:1.45;margin:0}
+.zitat{margin:0;padding:14px 16px}
+.zitat q{display:block;font-size:16px;line-height:1.5;quotes:"„" "“"}
+.zitat .quelle{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:13px;color:var(--label2);margin-top:8px}
+.hinweis{font-size:15px;color:var(--label2);background:var(--fuell);border-radius:10px;padding:10px 14px;margin:12px 0}
+
+/* Abstimmungen */
+.abst{padding:14px 16px}
+.abst-kopf{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.abst h3{font-size:17px;font-weight:600;margin:0}
+.pille{font:600 13px var(--font);padding:4px 10px;border-radius:12px;color:#fff;white-space:nowrap}
+.v-ja{background:var(--gruen)}.v-nein{background:var(--rot)}.v-enthalten{background:var(--grau)}.v-nicht{background:var(--fuell);color:var(--label2)}
+.abst .aus-reden{border-left:3px solid var(--fuell);padding-left:12px;margin-top:10px;font-size:15px}
+
+/* Diagramm */
+.diagramm svg{width:100%;height:320px;display:block;overflow:visible}
+.diagramm text{font:12px var(--font);fill:var(--label2)}
+.diagramm .lab{font-weight:600}
+
+.laden{color:var(--label2);padding:16px}
+.leer{color:var(--label2);padding:14px 16px;margin:0}
+.demo{margin-top:12px;font-size:15px;background:color-mix(in srgb,var(--tint) 12%,var(--karte));color:var(--label);border-radius:10px;padding:10px 14px}
+.fuss{padding:24px 0 40px;font-size:13px;color:var(--label2)}
+.fuss p{margin:0 0 8px}
+@media(prefers-reduced-motion:no-preference){a.zeile,button,.segment a{transition:background-color .15s}}
