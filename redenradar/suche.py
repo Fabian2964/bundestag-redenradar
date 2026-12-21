@@ -1,4 +1,5 @@
-"""Hybride Suche: Volltext (FTS5) und Bedeutung (Vektoren), zusammengeführt per Reciprocal Rank Fusion."""
+"""Hybride Suche: Volltext (FTS5) und Bedeutung (Vektoren), zusammengeführt per Reciprocal Rank Fusion.
+Die Bedeutungssuche ist mehrsprachig: Eine deutsche Frage findet auch französische und polnische Redestellen."""
 import re
 
 from . import embed
@@ -10,7 +11,7 @@ def protokoll_link(wp, sitzung_id):
     return PDF.format(wp=wp, sid=sitzung_id)
 
 
-def _filter_sql(mdb=None, fraktion=None, von=None, bis=None, thema=None):
+def _filter_sql(mdb=None, fraktion=None, von=None, bis=None, thema=None, land=None):
     sql, p = [], []
     if mdb:
         sql.append("r.redner_id = ?"); p.append(mdb)
@@ -22,6 +23,8 @@ def _filter_sql(mdb=None, fraktion=None, von=None, bis=None, thema=None):
         sql.append("r.datum <= ?"); p.append(bis)
     if thema:
         sql.append("r.id IN (SELECT rede_id FROM rede_thema WHERE thema = ?)"); p.append(thema)
+    if land:
+        sql.append("r.land = ?"); p.append(land)
     return (" AND ".join(sql) or "1=1"), p
 
 
@@ -30,12 +33,15 @@ def _fts_anfrage(q):
     return " OR ".join(f'"{w}"*' for w in woerter if len(w) > 2)
 
 
+FELDER = ("a.id aid, a.text, r.id rede_id, r.name, r.fraktion, r.familie, r.rolle, r.datum, r.wp, r.sitzung_id, "
+          "r.top, r.redner_id, r.land, r.sprache, r.link")
+
+
 def suche(con, index, q, k=10, **filter_):
     """Gibt die k besten Abschnitte samt Redeangaben zurück."""
     wo, p = _filter_sql(**filter_)
-    eingeschraenkt = any(filter_.values())
     erlaubt = None
-    if eingeschraenkt:
+    if any(filter_.values()):
         erlaubt = [r[0] for r in con.execute(
             f"SELECT a.id FROM abschnitt a JOIN rede r ON r.id = a.rede_id WHERE {wo}", p)]
         if not erlaubt:
@@ -53,18 +59,14 @@ def suche(con, index, q, k=10, **filter_):
     for rang, (aid, _) in enumerate(index.suche(qv, k=100, erlaubt=erlaubt)):
         raenge[aid] = raenge.get(aid, 0) + 1 / (60 + rang)
 
-    beste = sorted(raenge, key=raenge.get, reverse=True)
     aus, je_rede = [], {}
-    for aid in beste:
-        r = con.execute("SELECT a.id aid, a.text, r.id rede_id, r.name, r.fraktion, r.rolle, r.datum, r.wp, "
-                        "r.sitzung_id, r.top, r.redner_id FROM abschnitt a JOIN rede r ON r.id = a.rede_id "
-                        "WHERE a.id = ?", (aid,)).fetchone()
+    for aid in sorted(raenge, key=raenge.get, reverse=True):
+        r = con.execute(f"SELECT {FELDER} FROM abschnitt a JOIN rede r ON r.id = a.rede_id WHERE a.id = ?",
+                        (aid,)).fetchone()
         if je_rede.get(r["rede_id"], 0) >= 2:  # höchstens zwei Abschnitte je Rede
             continue
         je_rede[r["rede_id"]] = je_rede.get(r["rede_id"], 0) + 1
-        d = dict(r)
-        d["link"] = protokoll_link(r["wp"], r["sitzung_id"])
-        aus.append(d)
+        aus.append(dict(r))
         if len(aus) >= k:
             break
     return aus

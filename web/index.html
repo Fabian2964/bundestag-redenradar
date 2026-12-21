@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>Redenradar</title>
-<meta name="claude:search" content="Demo einer Web-App zu Reden im Bundestag mit fiktiven Abgeordneten: Abgeordnete nach Name oder Wahlkreis suchen, ihre Reden lesen, Abstimmungen neben passenden Redestellen sehen, Stichwortsuche in Reden und Themen-Trends je Fraktion. Gestaltet im Stil von iOS mit gruppierten Listen, Segment-Steuerung und dunklem Modus.">
+<meta name="claude:search" content="Demo einer Web-App zu Parlamentsreden in Bundestag, österreichischem Nationalrat, Assemblée nationale, Sejm und EU-Parlament mit fiktiven Abgeordneten: Abgeordnete suchen, Reden mit Übersetzung lesen, Abstimmungen neben passenden Redestellen sehen und Themen zwischen Ländern und Parteienfamilien vergleichen. Gestaltet im Stil von iOS mit gruppierten Listen, Segment-Steuerung und dunklem Modus.">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -17,7 +17,7 @@
     <nav class="segment oben" aria-label="Bereiche">
       <a href="#start" data-nav="start">Abgeordnete</a>
       <a href="#frage" data-nav="frage">Fragen</a>
-      <a href="#themen" data-nav="themen">Themen</a>
+      <a href="#vergleich" data-nav="vergleich">Vergleich</a>
     </nav>
   </div>
 </header>
@@ -25,13 +25,13 @@
 <main class="w" id="inhalt" tabindex="-1"></main>
 <footer class="fuss"><div class="w">
   <p id="stand"></p>
-  <p>Quellen: Plenarprotokolle und Stammdaten des Deutschen Bundestags, namentliche Abstimmungen von abgeordnetenwatch.de (CC0). Maßgeblich ist das amtliche Protokoll.</p>
+  <p>Quellen: Deutscher Bundestag, abgeordnetenwatch.de (CC0), Parlament Österreich (CC BY 4.0), Assemblée nationale (Licence Ouverte), Sejm (api.sejm.gov.pl), Europäisches Parlament (CC BY 4.0), HowTheyVote.eu. Übersetzungen sind maschinell und gekennzeichnet. Maßgeblich ist das amtliche Protokoll.</p>
   <p>Prototyp. Kein offizielles Angebot eines Verlags oder des Bundestags.</p>
 </div></footer>
 <nav class="tabbar" aria-label="Bereiche">
   <a href="#start" data-nav="start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Abgeordnete</a>
   <a href="#frage" data-nav="frage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Fragen</a>
-  <a href="#themen" data-nav="themen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Themen</a>
+  <a href="#vergleich" data-nav="vergleich"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Vergleich</a>
 </nav>
 <script src="/static/app.js"></script>
 </body>

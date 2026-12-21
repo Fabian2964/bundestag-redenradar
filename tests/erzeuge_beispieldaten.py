@@ -111,6 +111,9 @@ def main(ziel):
         votes = [{"vote": v, "mandate": {"label": f"{MDBS[m][1]} {MDBS[m][2]} (Bundestag 2025 - 2029)"},
                   "fraction": {"label": f"{MDBS[m][5]} (Bundestag 2025 - 2029)"}} for m, v in stimmen.items()]
         (ziel / "abgeordnetenwatch" / f"votes_{i}.json").write_text(json.dumps(votes, ensure_ascii=False), encoding="utf-8")
+    sys.path.insert(0, str(Path(__file__).parent))
+    import erzeuge_europa
+    erzeuge_europa.main(ziel)
     print(f"Beispieldaten in {ziel}")
 
 

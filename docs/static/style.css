@@ -6,12 +6,12 @@
   --trenner:rgba(60,60,67,.29); --fuell:rgba(118,118,128,.12); --tint:#007aff;
   --gruen:#34c759; --rot:#ff3b30; --grau:#8e8e93; --balken:#007aff;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
-  --r:12px; --cdu:#1c1c1e;
+  --r:12px; --cdu:#1c1c1e; --seg:#fff;
 }
 @media(prefers-color-scheme:dark){:root{
   --bg:#000; --karte:#1c1c1e; --label:#fff; --label2:rgba(235,235,245,.6); --label3:rgba(235,235,245,.3);
   --trenner:rgba(84,84,88,.65); --fuell:rgba(118,118,128,.24); --tint:#0a84ff;
-  --gruen:#30d158; --cdu:#aeaeb2; --rot:#ff453a; --grau:#8e8e93; --balken:#0a84ff;
+  --gruen:#30d158; --cdu:#aeaeb2; --seg:#636366; --rot:#ff453a; --grau:#8e8e93; --balken:#0a84ff;
 }}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-text-size-adjust:100%}
@@ -30,7 +30,7 @@ a{color:var(--tint);text-decoration:none}
 /* Segment-Steuerung */
 .segment{display:inline-flex;background:var(--fuell);border-radius:9px;padding:2px;gap:2px}
 .segment a,.segment button{all:unset;cursor:pointer;font:500 13px var(--font);color:var(--label);padding:6px 14px;border-radius:7px;text-align:center;min-height:20px;flex:1}
-.segment [aria-current=page],.segment [aria-selected=true]{background:var(--karte);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
+.segment [aria-current=page],.segment [aria-selected=true]{background:var(--seg);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
 .segment a:focus-visible,.segment button:focus-visible{outline:3px solid var(--tint)}
 .segment.voll{display:flex;margin:20px 0 8px}
 
@@ -134,3 +134,18 @@ details.rede summary::-webkit-details-marker{display:none}
 .fuss{padding:24px 0 40px;font-size:13px;color:var(--label2)}
 .fuss p{margin:0 0 8px}
 @media(prefers-reduced-motion:no-preference){a.zeile,button,.segment a{transition:background-color .15s}}
+
+/* Übersetzung und Original */
+details.original{margin-top:6px}
+details.original summary{cursor:pointer;font-size:13px;color:var(--tint);list-style:none;min-height:32px;display:flex;align-items:center}
+details.original summary::-webkit-details-marker{display:none}
+details.original>*:not(summary){color:var(--label2);font-style:italic;display:block}
+.zitat q,.aus-reden q{display:block;quotes:"„" "“"}
+
+/* Parteienfamilien im Vergleich */
+.familie{padding:12px 16px}
+.fam-name{font-weight:600;margin-bottom:6px}
+.fam-zeile{display:grid;grid-template-columns:2.2em minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:13px;color:var(--label2);min-height:20px}
+.fam-zeile i{display:block;height:8px;border-radius:4px;min-width:2px}
+.fam-zeile b{font-weight:600;color:var(--label);text-align:right;font-variant-numeric:tabular-nums}
+.segment.voll button{padding:6px 8px}

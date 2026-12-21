@@ -1,0 +1,210 @@
+{
+  "_hinweis": "Zuordnung nationaler Fraktionen zu europäischen Parteienfamilien nach der Fraktion ihrer Partei im EU-Parlament (Wahlperiode 2024–2029). Vor Veröffentlichung redaktionell prüfen. Muster sind Teilstrings, Groß- und Kleinschreibung egal; der erste Treffer zählt. Einträge mit 'pruefen' sind unsicher und stehen vorerst auf 'ohne'.",
+  "familien": {
+    "EVP": "Christdemokraten und Konservative (EVP)",
+    "SD": "Sozialdemokraten (S&D)",
+    "RENEW": "Liberale (Renew)",
+    "GRUENE": "Grüne (Grüne/EFA)",
+    "LINKE": "Linke",
+    "EKR": "Nationalkonservative (EKR)",
+    "PFE": "Patrioten (PfE)",
+    "ESN": "Souveränisten (ESN)",
+    "OHNE": "ohne Zuordnung"
+  },
+  "zuordnung": {
+    "DE": [
+      [
+        "CDU/CSU",
+        "EVP"
+      ],
+      [
+        "SPD",
+        "SD"
+      ],
+      [
+        "Grüne",
+        "GRUENE"
+      ],
+      [
+        "FDP",
+        "RENEW"
+      ],
+      [
+        "AfD",
+        "ESN"
+      ],
+      [
+        "Linke",
+        "LINKE"
+      ],
+      [
+        "BSW",
+        "OHNE"
+      ]
+    ],
+    "AT": [
+      [
+        "ÖVP",
+        "EVP"
+      ],
+      [
+        "SPÖ",
+        "SD"
+      ],
+      [
+        "FPÖ",
+        "PFE"
+      ],
+      [
+        "NEOS",
+        "RENEW"
+      ],
+      [
+        "Grüne",
+        "GRUENE"
+      ]
+    ],
+    "FR": [
+      [
+        "Gauche démocrate et républicaine",
+        "LINKE"
+      ],
+      [
+        "Rassemblement national",
+        "PFE"
+      ],
+      [
+        "Ensemble pour la République",
+        "RENEW"
+      ],
+      [
+        "Renaissance",
+        "RENEW"
+      ],
+      [
+        "Démocrate",
+        "RENEW"
+      ],
+      [
+        "Horizons",
+        "RENEW"
+      ],
+      [
+        "Droite républicaine",
+        "EVP"
+      ],
+      [
+        "Les Républicains",
+        "EVP"
+      ],
+      [
+        "Socialistes",
+        "SD"
+      ],
+      [
+        "France insoumise",
+        "LINKE"
+      ],
+      [
+        "Écologiste",
+        "GRUENE"
+      ],
+      [
+        "Ecologiste",
+        "GRUENE"
+      ],
+      [
+        "Union des droites",
+        "OHNE",
+        "pruefen"
+      ],
+      [
+        "Libertés, Indépendants",
+        "OHNE"
+      ]
+    ],
+    "PL": [
+      [
+        "Konfederacja_KP",
+        "OHNE",
+        "pruefen"
+      ],
+      [
+        "Konfederacja",
+        "OHNE",
+        "pruefen: Abgeordnete im EU-Parlament teils PfE, teils ESN"
+      ],
+      [
+        "KO",
+        "EVP"
+      ],
+      [
+        "PSL",
+        "EVP"
+      ],
+      [
+        "PiS",
+        "EKR"
+      ],
+      [
+        "Polska2050",
+        "RENEW"
+      ],
+      [
+        "Polska 2050",
+        "RENEW"
+      ],
+      [
+        "Lewica",
+        "SD"
+      ],
+      [
+        "Razem",
+        "LINKE"
+      ],
+      [
+        "Centrum",
+        "OHNE",
+        "pruefen"
+      ]
+    ],
+    "EU": [
+      [
+        "EPP",
+        "EVP"
+      ],
+      [
+        "SD",
+        "SD"
+      ],
+      [
+        "RENEW",
+        "RENEW"
+      ],
+      [
+        "GREEN_EFA",
+        "GRUENE"
+      ],
+      [
+        "GUE_NGL",
+        "LINKE"
+      ],
+      [
+        "ECR",
+        "EKR"
+      ],
+      [
+        "PFE",
+        "PFE"
+      ],
+      [
+        "ESN",
+        "ESN"
+      ],
+      [
+        "NI",
+        "OHNE"
+      ]
+    ]
+  }
+}

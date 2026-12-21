@@ -31,7 +31,7 @@ def umgebung(tmp_path_factory):
 
 def test_parser_trennt_praesidium_und_zwischenfrage(umgebung):
     con, _ = umgebung
-    alle = " ".join(r[0] for r in con.execute("SELECT text FROM rede"))
+    alle = " ".join(r[0] for r in con.execute("SELECT text FROM rede"))  # alle Parlamente
     assert "PRAESIDIUMSTEXT" not in alle
     assert "ZWISCHENFRAGETEXT" not in alle
     assert "Das ist finanziert" in alle  # Redner spricht nach der Zwischenfrage weiter
@@ -40,7 +40,7 @@ def test_parser_trennt_praesidium_und_zwischenfrage(umgebung):
 
 def test_fraktionen_vereinheitlicht(umgebung):
     con, _ = umgebung
-    f = {r[0] for r in con.execute("SELECT DISTINCT fraktion FROM rede")}
+    f = {r[0] for r in con.execute("SELECT DISTINCT fraktion FROM rede WHERE land = 'DE'")}
     assert f == {"CDU/CSU", "SPD", "Grüne", "AfD", "Linke"}
 
 
@@ -62,7 +62,8 @@ def test_profil(umgebung):
     p = c.get("/api/abgeordnete/11099001").json()
     assert p["reden"] == 5 and p["aktuell"]["fraktion"] == "CDU/CSU"
     assert {"Rente", "Bundeswehr und Verteidigung"} <= {t["thema"] for t in p["themen"]}
-    assert p["letzte_reden"][0]["link"].startswith("https://dserver.bundestag.de/btp/21/")
+    reden = c.get("/api/abgeordnete/11099001/reden").json()
+    assert reden[0]["link"].startswith("https://dserver.bundestag.de/btp/21/")
 
 
 def test_suche_findet_rente(umgebung):
@@ -123,3 +124,62 @@ def test_zitatpruefung_verwirft_erfundenes(umgebung, monkeypatch):
     r = fragen.frage(con, embed.Index(), "Wehrpflicht")
     assert [b["zitat"] for b in r["belege"]] == [echt]
     assert r["verworfen"] == 1
+
+
+# ---------- Europa ----------
+
+def test_alle_parlamente_geladen(umgebung):
+    con, _ = umgebung
+    n = dict(con.execute("SELECT land, COUNT(*) FROM rede GROUP BY land").fetchall())
+    assert set(n) == {"DE", "AT", "FR", "PL", "EU"} and all(v > 0 for v in n.values())
+
+
+def test_parteifamilien(umgebung):
+    from redenradar import db
+    assert db.familie("AT", "FPÖ") == "PFE"
+    assert db.familie("FR", "Gauche démocrate et républicaine") == "LINKE"  # nicht Renew wegen "démocrate"
+    assert db.familie("PL", "Konfederacja") == "OHNE"  # nicht EVP wegen "KO"
+    assert db.familie("PL", "KO") == "EVP"
+    assert db.familie("EU", "GREEN_EFA") == "GRUENE"
+
+
+def test_eu_nationale_partei(umgebung):
+    _, c = umgebung
+    p = c.get("/api/abgeordnete/EU-990031").json()
+    assert p["partei"] == "CDU" and p["aktuell"]["fraktion"] == "EPP" and p["parlament"] == "Europäisches Parlament"
+
+
+def test_uebersetzung_mit_original(umgebung):
+    _, c = umgebung
+    rid = next(r["id"] for r in c.get("/api/abgeordnete/FR-PA990013/reden").json() if "retraite" in r["anfang"])
+    r = c.get(f"/api/reden/{rid}").json()
+    assert r["sprache"] == "fr" and r["sprache_name"] == "Französischen"
+    assert "Rente" in r["text_de"] and "retraite" in r["text"]
+
+
+def test_laenderfilter(umgebung):
+    _, c = umgebung
+    assert {m["land"] for m in c.get("/api/abgeordnete", params={"q": "", "land": "PL", "limit": 50}).json()} == {"PL"}
+    r = c.post("/api/frage", json={"frage": "Rente", "land": "AT"}).json()
+    assert r["belege"] and {b["land"] for b in r["belege"]} == {"AT"}
+
+
+def test_vergleich(umgebung):
+    _, c = umgebung
+    v = c.get("/api/vergleich", params={"thema": "Rente"}).json()
+    assert {l["land"] for l in v["laender"]} == {"DE", "AT", "FR", "PL", "EU"}
+    fam = {f["familie"]: f["werte"] for f in v["familien"]}
+    assert fam["EVP"]["AT"] > 0 and "PFE" in fam
+
+
+def test_trends_je_land(umgebung):
+    _, c = umgebung
+    t = c.get("/api/trends", params={"thema": "Rente", "land": "FR"}).json()
+    assert {r["fraktion"] for r in t["reihen"]} >= {"Rassemblement National", "Socialistes et apparentés"}
+
+
+def test_abgleich_frankreich(umgebung):
+    _, c = umgebung
+    a = c.get("/api/abgeordnete/FR-PA990011/abstimmungen").json()
+    rente = next(x for x in a if "retraites" in x["abstimmung"]["titel"])
+    assert rente["votum"] == "nein" and rente["redestellen"] and rente["redestellen"][0]["text_de"]

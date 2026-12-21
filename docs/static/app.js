@@ -6,14 +6,22 @@ const $ = s => document.querySelector(s);
 const inhalt = $("#inhalt");
 const STATISCH = !!window.REDENRADAR_STATISCH;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const FARBE = {"CDU/CSU":"var(--cdu)","SPD":"#e3000f","Grüne":"#34a853","FDP":"#f5c400","AfD":"#009ee0","Linke":"#be3075","BSW":"#7d254f","fraktionslos":"#8e8e93"};
-const punkt = f => f ? `<span class="punkt" style="background:${FARBE[f] || "#8e8e93"}"></span>` : "";
-const datum = (d, kurz) => d ? new Date(d + "T12:00:00").toLocaleDateString("de-DE", kurz ? {day:"numeric", month:"short", year:"numeric"} : {day:"numeric", month:"long", year:"numeric"}) : "";
+// Farben: Bundestagsfraktionen in ihren üblichen Farben, alle anderen nach europäischer Parteienfamilie
+const FARBE = {"CDU/CSU":"var(--cdu)","SPD":"#e3000f","Grüne":"#34a853","FDP":"#f5c400","AfD":"#009ee0","Linke":"#be3075","BSW":"#7d254f"};
+const FAM = {EVP:"#3d7ec9",SD:"#e3000f",RENEW:"#f5b400",GRUENE:"#34a853",LINKE:"#9b1b30",EKR:"#1d4e89",PFE:"#5b2a86",ESN:"#7a4b26",OHNE:"#8e8e93"};
+const LANDFARBE = {DE:"var(--cdu)",AT:"#e4002b",FR:"#0055a4",PL:"#34a853",EU:"#f5b400"};
+const SPRACHE = {fr:"Französischen",pl:"Polnischen",en:"Englischen",it:"Italienischen",es:"Spanischen",nl:"Niederländischen",pt:"Portugiesischen"};
+const farbe = (f, fam) => FARBE[f] || FAM[fam] || "#8e8e93";
+const punkt = (f, fam) => (f || fam) ? `<span class="punkt" style="background:${farbe(f, fam)}"></span>` : "";
+const datum = (d, kurz) => d ? new Date(d.slice(0, 10) + "T12:00:00").toLocaleDateString("de-DE", kurz ? {day:"numeric", month:"short", year:"numeric"} : {day:"numeric", month:"long", year:"numeric"}) : "";
 const kuerze = (t, n) => t.length <= n ? t : t.slice(0, t.lastIndexOf(" ", n)) + " …";
 const zahl = n => Number(n || 0).toLocaleString("de-DE");
 const CHEVRON = `<svg class="chevron" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5"/></svg>`;
 const VOTUM = {"ja":"v-ja","nein":"v-nein","enthalten":"v-enthalten"};
-let STAND = {};
+let STAND = {laender: [], familien: {}};
+let LAND = "";  // Länderfilter auf der Startseite
+const parlament = l => (STAND.laender.find(x => x.land === l) || {}).parlament || l;
+const kurzname = l => l === "EU" ? "EU-Parlament" : (STAND.laender.find(x => x.land === l) || {}).name || l;
 
 // ---------- Datenzugriff ----------
 const cache = {};
@@ -27,15 +35,16 @@ async function api(pfad, opt) {
 }
 
 async function statisch(pfad, opt) {
-  const u = new URL(pfad, "http://x"), p = u.pathname.split("/").filter(Boolean).slice(1), q = u.searchParams;
+  const u = new URL(pfad, "http://x"), p = u.pathname.split("/").filter(Boolean).slice(1).map(decodeURIComponent), q = u.searchParams;
   if (p[0] === "stand") return j("stand");
-  if (p[0] === "themen") return j("themen");
-  if (p[0] === "trends") return (await j("trends"))[q.get("thema")];
+  if (p[0] === "themen") return (await j("themen"))[q.get("land") || ""] || [];
+  if (p[0] === "trends") return (await j("trends"))[q.get("land") || "DE"]?.[q.get("thema")];
+  if (p[0] === "vergleich") return (await j("vergleich"))[q.get("thema")];
   if (p[0] === "reden") return j(`rede/${p[1]}`);
   if (p[0] === "abgeordnete" && !p[1]) {
-    const s = (q.get("q") || "").trim().toLowerCase();
-    return (await j("abgeordnete")).filter(m => !s || `${m.vorname} ${m.nachname}`.toLowerCase().includes(s)
-      || (m.wkr_name || "").toLowerCase().includes(s) || m.wkr_nummer === s).slice(0, +(q.get("limit") || 25));
+    const s = (q.get("q") || "").trim().toLowerCase(), l = q.get("land");
+    return (await j("abgeordnete")).filter(m => (!l || m.land === l) && (!s || `${m.vorname} ${m.nachname}`.toLowerCase().includes(s)
+      || (m.wkr_name || "").toLowerCase().includes(s) || m.wkr_nummer === s)).slice(0, +(q.get("limit") || 25));
   }
   if (p[0] === "abgeordnete" && p[2] === "reden") {
     const t = q.get("thema");
@@ -47,17 +56,17 @@ async function statisch(pfad, opt) {
   throw new Error("Unbekannte Anfrage");
 }
 
-// Ersatz für die KI-Fragefunktion in der statischen Demo: Stichwortsuche über die Redeabschnitte
+// Ersatz für die KI-Fragefunktion in der statischen Demo: Stichwortsuche, auch in den deutschen Übersetzungen
 async function stichwortSuche(f) {
+  const STOPP = new Set("wird werden wurde gesagt sagen sagt dazu über ueber eine einer einen eines dass oder aber auch wie was wer wann warum welche welcher zum zur beim nicht noch mehr sehr haben hat sind sein ihre seine diese dieser dieses gibt steht stehen fraktion fraktionen parlament parlamente bundestag".split(" "));
   const stamm = w => w.toLowerCase().slice(0, 6);
-  const STOPP = new Set("wird werden wurde gesagt sagen sagt dazu über ueber eine einer einen eines dass oder aber auch wie was wer wann warum welche welcher zum zur beim nicht noch mehr sehr haben hat sind sein ihre seine diese dieser dieses gibt steht stehen fraktion fraktionen bundestag".split(" "));
   const woerter = [...new Set((f.frage.match(/[\p{L}\d]{4,}/gu) || []).filter(w => !STOPP.has(w.toLowerCase())).map(stamm))];
-  const treffer = (await j("abschnitte")).filter(a => (!f.mdb || a.redner_id === f.mdb) && (!f.fraktion || a.fraktion === f.fraktion)
+  const treffer = (await j("abschnitte")).filter(a => (!f.mdb || a.redner_id === f.mdb) && (!f.land || a.land === f.land)
       && (!f.von || a.datum >= f.von) && (!f.bis || a.datum <= f.bis))
-    .map(a => { const t = a.text.toLowerCase(); return {a, n: woerter.filter(w => t.includes(w)).length}; })
+    .map(a => { const t = (a.text + " " + (a.text_de || "")).toLowerCase(); return {a, n: woerter.filter(w => t.includes(w)).length}; })
     .filter(x => x.n).sort((x, y) => y.n - x.n);
   const gesehen = new Set(), belege = [];
-  for (const {a} of treffer) { if (gesehen.has(a.rede_id)) continue; gesehen.add(a.rede_id); belege.push({...a, zitat: a.text}); if (belege.length === 5) break; }
+  for (const {a} of treffer) { if (gesehen.has(a.rede_id)) continue; gesehen.add(a.rede_id); belege.push({...a, zitat: a.text, zitat_de: a.text_de}); if (belege.length === 6) break; }
   return {antwort: null, belege, hinweis: "In dieser Demo sucht der Redenradar nur nach Stichworten. In der vollen Version antwortet eine KI in zwei, drei Sätzen, und jedes Zitat wird gegen das Protokoll geprüft."};
 }
 
@@ -65,24 +74,37 @@ const laden = () => `<p class="laden">Wird geladen …</p>`;
 const fehler = e => `<p class="hinweis">Das hat nicht geklappt: ${esc(e.message)}</p>`;
 const kopf = (titel, unter) => `<h1 class="titel">${esc(titel)}</h1>${unter ? `<p class="untertitel">${unter}</p>` : ""}`;
 
+// Text mit Übersetzung: deutsche Fassung zuerst, Original zum Aufklappen
+function zweisprachig(original, de, sprache, tag = "div") {
+  if (!de) return `<${tag}>${esc(original)}</${tag}>`;
+  return `<${tag}>${esc(de)}</${tag}><details class="original"><summary>Maschinelle Übersetzung aus dem ${esc(SPRACHE[sprache] || "Original")} · Original anzeigen</summary><${tag} lang="${esc(sprache || "")}">${esc(original)}</${tag}></details>`;
+}
+
 // ---------- Abgeordnete ----------
 function start() {
-  inhalt.innerHTML = `${kopf("Abgeordnete", "Was hat Ihr Abgeordneter im Bundestag gesagt, und wie hat er abgestimmt?")}
+  const chips = [["", "Alle"], ...STAND.laender.map(l => [l.land, kurzname(l.land)])];
+  inhalt.innerHTML = `${kopf("Abgeordnete", "Was haben Abgeordnete in Europas Parlamenten gesagt, und wie haben sie abgestimmt?")}
     <form class="suchfeld" role="search" onsubmit="return false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input type="search" id="q-mdb" placeholder="Name oder Wahlkreis" aria-label="Abgeordnete suchen" autocomplete="off" enterkeyhint="search">
     </form>
+    ${chips.length > 2 ? `<div class="chips" role="group" aria-label="Parlament">${chips.map(([k, n]) => `<button aria-pressed="${k === LAND}" data-land="${k}">${esc(n)}</button>`).join("")}</div>` : ""}
     <ul class="gruppe" id="treffer" aria-live="polite"></ul>`;
   const q = $("#q-mdb");
   let t;
   const suche = async () => {
-    const liste = await api(`/api/abgeordnete?q=${encodeURIComponent(q.value)}&limit=25`).catch(() => []);
+    const liste = await api(`/api/abgeordnete?q=${encodeURIComponent(q.value)}&limit=25${LAND ? `&land=${LAND}` : ""}`).catch(() => []);
     $("#treffer").innerHTML = liste.map(m => `<li><a class="zeile" href="#mdb/${esc(m.id)}">
       <div class="haupt">${esc([m.titel, m.vorname, m.nachname].filter(Boolean).join(" "))}
-        <div class="neben">${punkt(m.fraktion)}${esc(m.fraktion || "")} · ${m.wkr_name ? esc(m.wkr_name) : `Landesliste ${esc(m.wkr_land || "")}`}</div></div>
+        <div class="neben">${punkt(m.fraktion, m.familie)}${esc(m.fraktion || "")} · ${esc(m.land === "EU" ? "EU-Parlament" : parlament(m.land))}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}</div></div>
       <span class="wert">${zahl(m.reden)}</span>${CHEVRON}</a></li>`).join("") || `<li><p class="leer">Niemand gefunden.</p></li>`;
   };
   q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(suche, 150); });
+  inhalt.querySelectorAll("[data-land]").forEach(b => b.addEventListener("click", () => {
+    LAND = b.dataset.land;
+    inhalt.querySelectorAll("[data-land]").forEach(x => x.setAttribute("aria-pressed", x.dataset.land === LAND));
+    suche();
+  }));
   suche();
 }
 
@@ -93,8 +115,11 @@ async function profil(id, reiter = "reden") {
   const a = p.aktuell || {};
   const name = [p.titel, p.vorname, p.nachname].filter(Boolean).join(" ");
   document.title = `${name} – Redenradar`;
+  const ort = a.wkr_name ? (p.land === "DE" ? `Wahlkreis ${esc(a.wkr_name)}` : esc(a.wkr_name)) : (a.wkr_land ? `Landesliste ${esc(a.wkr_land)}` : "");
+  const partei = p.land === "EU" && p.partei ? ` (${esc(p.partei)})` : "";
   inhalt.innerHTML = `<a class="zurueck" href="#start">‹ Abgeordnete</a>
-    ${kopf(name, `${punkt(a.fraktion)}${esc(a.fraktion || p.partei)} · ${a.wkr_name ? `Wahlkreis ${esc(a.wkr_name)}` : `Landesliste ${esc(a.wkr_land || "")}`}`)}
+    ${kopf(name, `${punkt(a.fraktion, a.familie)}${esc(a.fraktion || p.partei)}${partei} · ${esc(p.parlament)}${ort ? ` · ${ort}` : ""}`)}
+    ${p.familie_name ? `<p class="fussnote" style="margin:-10px 0 14px">Europäische Parteienfamilie: ${esc(p.familie_name)}</p>` : ""}
     <div class="zahlen">
       <div><b>${zahl(p.reden)}</b><span>Reden</span></div>
       <div><b>${zahl(p.woerter)}</b><span>Wörter</span></div>
@@ -122,16 +147,17 @@ async function redenListe(id, themen, thema) {
       <button aria-pressed="${!thema}" data-t="">Alle</button>
       ${themen.map(t => `<button aria-pressed="${t.thema === thema}" data-t="${esc(t.thema)}">${esc(t.thema)}<small>${t.reden}</small></button>`).join("")}</div>` : ""}
     <ul class="gruppe">${reden.map(r => `<li><details class="rede" data-id="${esc(r.id)}"><summary>
-      <div class="datum">${esc(datum(r.datum))} · ${zahl(r.woerter)} Wörter</div>
+      <div class="datum">${esc(datum(r.datum))} · ${zahl(r.woerter)} Wörter${r.anfang_de ? ` · übersetzt aus dem ${esc(SPRACHE[r.sprache] || "Original")}` : ""}</div>
       <div class="top">${esc(r.top || "Rede im Plenum")}</div>
-      <p class="auszug">${esc(r.anfang)}</p></summary>
+      <p class="auszug">${esc(r.anfang_de || r.anfang)}</p></summary>
       <div class="volltext">Wird geladen …</div>
       <a class="link" href="${esc(r.link)}" target="_blank" rel="noopener">Amtliches Protokoll öffnen</a>
     </details></li>`).join("") || `<li><p class="leer">Keine Reden gefunden.</p></li>`}</ul>`;
   ziel.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => redenListe(id, themen, b.dataset.t || null)));
   ziel.querySelectorAll("details.rede").forEach(d => d.addEventListener("toggle", async () => {
     if (!d.open || d.dataset.geladen) return;
-    d.querySelector(".volltext").textContent = (await api(`/api/reden/${encodeURIComponent(d.dataset.id)}`)).text;
+    const r = await api(`/api/reden/${encodeURIComponent(d.dataset.id)}`);
+    d.querySelector(".volltext").innerHTML = zweisprachig(r.text, r.text_de, r.sprache);
     d.dataset.geladen = 1;
   }));
 }
@@ -148,7 +174,7 @@ async function abstimmungen(id) {
           <div class="rede"><div class="datum">${esc(datum(x.abstimmung.datum))}</div></div>
           <h3>${esc(x.abstimmung.titel)}</h3></div>
           <span class="pille ${VOTUM[v] || "v-nicht"}">${esc(v[0].toUpperCase() + v.slice(1))}</span></div>
-        ${r ? `<div class="aus-reden"><q>${esc(kuerze(r.text, 260))}</q>
+        ${r ? `<div class="aus-reden">${zweisprachig(kuerze(r.text, 260), r.text_de ? kuerze(r.text_de, 260) : null, r.sprache, "q")}
           <div class="neben"><a href="${esc(r.link)}" target="_blank" rel="noopener">Rede vom ${esc(datum(r.datum, true))}</a></div></div>`
           : `<div class="neben" style="margin-top:6px">Keine Rede zum Thema gefunden.</div>`}
       </li>`;
@@ -158,17 +184,16 @@ async function abstimmungen(id) {
 
 // ---------- Fragen ----------
 function frageSeite() {
-  inhalt.innerHTML = `${kopf("Fragen", "Fragen Sie, was im Bundestag gesagt wurde. Die Antwort zeigt die Belege im Wortlaut.")}<div id="frage-box"></div>`;
+  inhalt.innerHTML = `${kopf("Fragen", "Fragen Sie, was in Europas Parlamenten gesagt wurde. Die Antwort zeigt die Belege im Wortlaut, übersetzt und im Original.")}<div id="frage-box"></div>`;
   frageForm($("#frage-box"), {});
 }
 
 function frageForm(ziel, {mdb, name}) {
-  const fr = Object.keys(FARBE).filter(f => f !== "fraktionslos");
   ziel.innerHTML = `<form id="f-frage">
       <label class="kopfzeile" for="frage-text" style="display:block;margin-left:0">${name ? `Frage an die Reden von ${esc(name)}` : "Ihre Frage"}</label>
-      <textarea id="frage-text" maxlength="300" placeholder="${name ? "Wie steht sie zur Wehrpflicht?" : "Wie begründet die SPD die Haltelinie bei der Rente?"}"></textarea>
+      <textarea id="frage-text" maxlength="300" placeholder="${name ? "Was sagt sie zur Rente?" : "Wie wird in Frankreich und Polen über das Rentenalter gestritten?"}"></textarea>
       <div class="felder">
-        ${mdb ? "" : `<select id="frage-fraktion" aria-label="Fraktion"><option value="">Alle Fraktionen</option>${fr.map(f => `<option>${esc(f)}</option>`).join("")}</select>`}
+        ${mdb ? "" : `<select id="frage-land" aria-label="Parlament"><option value="">Alle Parlamente</option>${STAND.laender.map(l => `<option value="${l.land}">${esc(l.parlament)}</option>`).join("")}</select>`}
         <input type="date" id="frage-von" aria-label="Von">
         <input type="date" id="frage-bis" aria-label="Bis">
       </div>
@@ -182,13 +207,13 @@ function frageForm(ziel, {mdb, name}) {
     $("#antwort").innerHTML = laden();
     try {
       const r = await api("/api/frage", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
-        frage: text, mdb: mdb || null, fraktion: $("#frage-fraktion")?.value || null,
+        frage: text, mdb: mdb || null, land: $("#frage-land")?.value || null,
         von: $("#frage-von").value || null, bis: $("#frage-bis").value || null})});
       $("#antwort").innerHTML = `
         ${r.antwort ? `<h2 class="kopfzeile">Antwort</h2><div class="karte"><p class="antwort">${esc(r.antwort)}</p></div>` : ""}
         ${r.hinweis ? `<p class="hinweis">${esc(r.hinweis)}</p>` : ""}
-        ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat"><q>${esc(b.zitat)}</q>
-          <div class="quelle"><a href="#mdb/${esc(b.redner_id)}">${punkt(b.fraktion)}${esc(b.name)}</a><span>${esc(datum(b.datum, true))}</span>
+        ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat">${zweisprachig(b.zitat, b.zitat_de, b.sprache, "q")}
+          <div class="quelle"><a href="#mdb/${esc(b.redner_id)}">${punkt(b.fraktion, b.familie)}${esc(b.name)}</a><span>${esc(b.fraktion || "")}</span><span>${esc(parlament(b.land))}</span><span>${esc(datum(b.datum, true))}</span>
           <a href="${esc(b.link)}" target="_blank" rel="noopener">Protokoll</a></div></li>`).join("")}</ul>` : `<p class="hinweis">Keine passende Stelle gefunden.</p>`}
         ${r.modell ? `<p class="fussnote">Antwort mit KI erstellt. Jedes Zitat wurde automatisch gegen das Protokoll geprüft.</p>` : ""}`;
     } catch (err) { $("#antwort").innerHTML = fehler(err); }
@@ -196,37 +221,26 @@ function frageForm(ziel, {mdb, name}) {
   });
 }
 
-// ---------- Themen ----------
-async function themenSeite(gewaehlt) {
-  inhalt.innerHTML = laden();
-  const liste = (await api("/api/themen")).filter(t => t.reden > 0);
-  gewaehlt = gewaehlt || liste.slice().sort((a, b) => b.reden - a.reden)[0]?.thema;
-  inhalt.innerHTML = `${kopf("Themen", "Welcher Anteil ihrer Redezeit entfällt bei jeder Fraktion auf ein Thema, je Quartal.")}
-    <div class="chips" role="group" aria-label="Thema wählen">${liste.map(t => `<button aria-pressed="${t.thema === gewaehlt}" data-t="${esc(t.thema)}">${esc(t.thema)}</button>`).join("")}</div>
-    <div class="karte diagramm"><svg id="kurve" role="img"></svg></div>
-    <p class="fussnote">Eine Rede zählt zu einem Thema, wenn darin mindestens drei Begriffe aus der Themenliste der Redaktion vorkommen.</p>`;
-  inhalt.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => location.hash = `themen/${encodeURIComponent(b.dataset.t)}`));
-  if (!gewaehlt) return;
-  const d = await api(`/api/trends?thema=${encodeURIComponent(gewaehlt)}`);
-  const svg = $("#kurve");
-  svg.setAttribute("aria-label", `Anteil der Redezeit zum Thema ${gewaehlt} je Fraktion und Quartal`);
+// ---------- Vergleich ----------
+function linien(svg, perioden, reihen, aria) {
+  svg.setAttribute("aria-label", aria);
   const zeichne = () => {
-    const W = svg.clientWidth, H = svg.clientHeight, m = {l: 36, r: 96, t: 8, b: 26};
-    const n = d.perioden.length, maxV = Math.max(5, ...d.reihen.flatMap(r => r.werte.filter(v => v != null)));
+    const W = svg.clientWidth, H = svg.clientHeight, m = {l: 36, r: 110, t: 8, b: 26};
+    const n = perioden.length, maxV = Math.max(5, ...reihen.flatMap(r => r.werte.filter(v => v != null)));
     const x = i => m.l + (n > 1 ? i / (n - 1) : .5) * (W - m.l - m.r), y = v => H - m.b - v / maxV * (H - m.t - m.b);
     let h = "";
     for (let s = 0; s <= 4; s++) { const v = maxV * s / 4;
       h += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--trenner)" stroke-width=".5"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(0)} %</text>`; }
     const jede = Math.ceil(n / Math.max(1, Math.floor((W - m.l - m.r) / 64)));
-    d.perioden.forEach((p, i) => { if (i % jede === 0) h += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p)}</text>`; });
+    perioden.forEach((p, i) => { if (i % jede === 0) h += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(p)}</text>`; });
     const enden = [];
-    d.reihen.forEach(r => {
+    reihen.forEach(r => {
       const pkt = r.werte.map((v, i) => v == null ? null : [x(i), y(v)]);
       const pfad = pkt.reduce((s, q, i) => q ? s + `${s && pkt[i - 1] ? "L" : "M"}${q[0].toFixed(1)},${q[1].toFixed(1)}` : s, "");
-      const f = FARBE[r.fraktion] || "#8e8e93";
-      h += `<path d="${pfad}" fill="none" stroke="${f}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+      h += `<path d="${pfad}" fill="none" stroke="${r.farbe}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+      pkt.forEach((q, i) => { if (q && !pkt[i - 1] && !pkt[i + 1]) h += `<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="${r.farbe}"/>`; });
       const letzt = pkt.filter(Boolean).pop();
-      if (letzt) { h += `<circle cx="${letzt[0]}" cy="${letzt[1]}" r="3.5" fill="${f}"/>`; enden.push({y: letzt[1], f, t: r.fraktion}); }
+      if (letzt) { h += `<circle cx="${letzt[0]}" cy="${letzt[1]}" r="3.5" fill="${r.farbe}"/>`; enden.push({y: letzt[1], f: r.farbe, t: r.name}); }
     });
     enden.sort((a, b) => a.y - b.y).forEach((e, i, arr) => { if (i && e.y - arr[i - 1].y < 15) e.y = arr[i - 1].y + 15; });
     const ueber = enden.length ? Math.max(0, enden[enden.length - 1].y - (H - m.b)) : 0;
@@ -237,16 +251,52 @@ async function themenSeite(gewaehlt) {
   new ResizeObserver(zeichne).observe(svg);
 }
 
+async function vergleichSeite(gewaehlt, ansicht) {
+  ansicht = ansicht || "europa";
+  inhalt.innerHTML = laden();
+  const liste = (await api("/api/themen")).filter(t => t.reden > 0);
+  gewaehlt = gewaehlt || liste.slice().sort((a, b) => b.reden - a.reden)[0]?.thema;
+  const ansichten = [["europa", "Alle"], ...STAND.laender.map(l => [l.land, l.land])];
+  inhalt.innerHTML = `${kopf("Vergleich", "Wie viel ihrer Redezeit widmen Parlamente und Parteien in Europa einem Thema?")}
+    <div class="chips" role="group" aria-label="Thema wählen">${liste.map(t => `<button aria-pressed="${t.thema === gewaehlt}" data-t="${esc(t.thema)}">${esc(t.thema)}</button>`).join("")}</div>
+    <div class="segment voll" role="tablist" style="margin-top:4px">${ansichten.map(([k, n]) => `<button role="tab" data-a="${k}" aria-selected="${k === ansicht}" aria-label="${esc(k === "europa" ? "Alle Parlamente" : parlament(k))}">${esc(n)}</button>`).join("")}</div>
+    <div id="vergleich-inhalt"></div>`;
+  inhalt.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => location.hash = `vergleich/${encodeURIComponent(b.dataset.t)}/${ansicht}`));
+  inhalt.querySelectorAll("[data-a]").forEach(b => b.addEventListener("click", () => location.hash = `vergleich/${encodeURIComponent(gewaehlt)}/${b.dataset.a}`));
+  if (!gewaehlt) return;
+  const ziel = $("#vergleich-inhalt");
+  if (ansicht === "europa") {
+    const v = await api(`/api/vergleich?thema=${encodeURIComponent(gewaehlt)}`);
+    const laender = v.laender.map(l => l.land);
+    const maxF = Math.max(1, ...v.familien.flatMap(f => Object.values(f.werte)));
+    ziel.innerHTML = `<h2 class="kopfzeile">Anteil der Redezeit je Parlament</h2>
+      <div class="karte diagramm"><svg id="kurve" role="img"></svg></div>
+      <h2 class="kopfzeile">Anteil der Redezeit je Parteienfamilie</h2>
+      <ul class="gruppe familien">${v.familien.map(f => `<li class="familie"><div class="fam-name">${punkt(null, f.familie)}${esc(f.name)}</div>
+        ${laender.filter(l => f.werte[l] != null).map(l => `<div class="fam-zeile"><span>${esc(l)}</span><i style="width:${(100 * f.werte[l] / maxF).toFixed(1)}%;background:${FAM[f.familie]}"></i><b>${String(f.werte[l]).replace(".", ",")} %</b></div>`).join("")}</li>`).join("")}</ul>
+      <p class="fussnote">Gemessen in gesprochenen Wörtern. Parteienfamilie nach der Fraktion der Partei im EU-Parlament. Die Themen ordnet ein mehrsprachiges Modell zu, unabhängig von der Sprache.</p>`;
+    linien($("#kurve"), v.perioden, v.laender.map(l => ({name: kurzname(l.land), farbe: LANDFARBE[l.land], werte: l.werte})),
+      `Anteil der Redezeit zum Thema ${gewaehlt} je Parlament und Quartal`);
+  } else {
+    const d = await api(`/api/trends?thema=${encodeURIComponent(gewaehlt)}&land=${ansicht}`);
+    ziel.innerHTML = `<h2 class="kopfzeile">${esc(parlament(ansicht))}: Anteil der Redezeit je Fraktion</h2>
+      <div class="karte diagramm"><svg id="kurve" role="img"></svg></div>
+      <p class="fussnote">Gemessen in gesprochenen Wörtern, je Quartal.</p>`;
+    linien($("#kurve"), d.perioden, d.reihen.map(r => ({name: r.fraktion.length > 16 ? r.fraktion.slice(0, 15) + "…" : r.fraktion, farbe: farbe(r.fraktion, r.familie), werte: r.werte})),
+      `Anteil der Redezeit zum Thema ${gewaehlt} je Fraktion im ${parlament(ansicht)}`);
+  }
+}
+
 // ---------- Navigation ----------
 function route() {
-  const [teil, id, sub] = decodeURIComponent(location.hash.slice(1)).split("/");
-  const nav = teil === "frage" ? "frage" : teil === "themen" ? "themen" : "start";
+  const [teil, id, sub] = location.hash.slice(1).split("/").map(decodeURIComponent);
+  const nav = teil === "frage" ? "frage" : (teil === "vergleich" || teil === "themen") ? "vergleich" : "start";
   document.querySelectorAll("[data-nav]").forEach(a => a.toggleAttribute("aria-current", false));
   document.querySelectorAll(`[data-nav=${nav}]`).forEach(a => a.setAttribute("aria-current", "page"));
   document.title = "Redenradar";
   if (teil === "mdb" && id) profil(id, sub);
   else if (teil === "frage") frageSeite();
-  else if (teil === "themen") themenSeite(id);
+  else if (nav === "vergleich") vergleichSeite(id, sub);
   else start();
   window.scrollTo(0, 0);
 }
@@ -258,6 +308,6 @@ if (STATISCH) {
 }
 api("/api/stand").then(s => {
   STAND = s;
-  $("#stand").textContent = `Stand: ${zahl(s.reden)} Reden aus ${zahl(s.sitzungen)} Sitzungen, ${datum(s.von)} bis ${datum(s.bis)}.`;
+  $("#stand").textContent = `Stand: ${zahl(s.reden)} Reden aus ${s.laender.length} Parlamenten, ${datum(s.von)} bis ${datum(s.bis)}.`;
 }).catch(() => {}).finally(route);
 }

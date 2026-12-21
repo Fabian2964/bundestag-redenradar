@@ -1,22 +1,189 @@
 {
-  "_hinweis": "Themenliste für die Trends. Die Redaktion kann Themen und Begriffe frei ändern; danach 'redenradar themen' ausführen. Begriffe sind Wortanfänge, Groß- und Kleinschreibung egal. Eine Rede zählt zu einem Thema, wenn mindestens 'min_treffer' Begriffe darin vorkommen.",
-  "min_treffer": 3,
+  "_hinweis": "Themenliste für Trends und Ländervergleich. Mit dem Vektormodell (THEMEN_MODUS=ki) ordnet ein mehrsprachiges Modell jede Rede anhand der 'beschreibungen' zu, unabhängig von der Sprache. Die 'themen'-Begriffe dienen als Ersatz ohne Modell (THEMEN_MODUS=begriffe). Ohne Modell zählt eine Rede zu einem Thema ab 'min_treffer' Begriffen. Nach Änderungen 'python -m redenradar themen' ausführen.",
+  "min_treffer": 2,
   "themen": {
-    "Rente": ["rente", "renten", "altersvorsorge", "rentenniveau", "haltelinie", "aktivrente", "frühstartrente", "rentenversicherung", "ruhestand"],
-    "Migration": ["migration", "migrant", "asyl", "flüchtling", "geflüchtet", "zurückweisung", "abschiebung", "einwanderung", "familiennachzug", "staatsangehörigkeit"],
-    "Klima und Energie": ["klima", "klimaschutz", "co2", "emission", "erneuerbar", "energiewende", "heizungsgesetz", "gebäudeenergie", "windkraft", "photovoltaik", "strompreis"],
-    "Bundeswehr und Verteidigung": ["bundeswehr", "wehrdienst", "wehrpflicht", "verteidigung", "nato", "aufrüstung", "soldat", "rüstung", "streitkräfte"],
-    "Ukraine und Russland": ["ukraine", "russland", "putin", "kyjiw", "kiew", "selenskyj", "taurus"],
-    "Haushalt und Schulden": ["haushalt", "schuldenbremse", "sondervermögen", "neuverschuldung", "kredit", "bundeshaushalt", "haushaltsloch"],
-    "Wirtschaft und Industrie": ["wirtschaft", "industrie", "mittelstand", "standort", "wettbewerbsfähig", "bürokratie", "unternehmen", "konjunktur", "rezession"],
-    "Steuern": ["steuer", "einkommensteuer", "erbschaftsteuer", "vermögensteuer", "mehrwertsteuer", "steuerentlastung", "solidaritätszuschlag"],
-    "Gesundheit und Pflege": ["gesundheit", "krankenhaus", "klinik", "pflege", "krankenkasse", "krankenversicherung", "arzt", "ärzt", "medikament"],
-    "Bürgergeld und Soziales": ["bürgergeld", "grundsicherung", "sozialstaat", "sozialleistung", "kindergrundsicherung", "armut", "mindestlohn"],
-    "Wohnen und Bauen": ["wohnung", "wohnen", "miete", "mietpreisbremse", "bauen", "neubau", "wohngeld"],
-    "Digitales und KI": ["digital", "künstliche intelligenz", "algorithm", "plattform", "datenschutz", "cyber", "breitband", "glasfaser"],
-    "Verkehr und Infrastruktur": ["bahn", "verkehr", "autobahn", "brücke", "deutschlandticket", "infrastruktur", "schiene"],
-    "Bildung und Forschung": ["bildung", "schule", "hochschule", "forschung", "bafög", "ausbildung", "kita"],
-    "Innere Sicherheit": ["polizei", "kriminalität", "extremismus", "terror", "sicherheitsbehörde", "messerangriff", "verfassungsschutz"],
-    "Landwirtschaft": ["landwirt", "landwirtschaft", "bauern", "agrardiesel", "tierhaltung", "ernährung"]
+    "Rente": [
+      "rente",
+      "renten",
+      "altersvorsorge",
+      "rentenniveau",
+      "haltelinie",
+      "aktivrente",
+      "frühstartrente",
+      "rentenversicherung",
+      "ruhestand",
+      "pension",
+      "renteneintritt"
+    ],
+    "Migration": [
+      "migration",
+      "migrant",
+      "asyl",
+      "flüchtling",
+      "geflüchtet",
+      "zurückweisung",
+      "abschiebung",
+      "einwanderung",
+      "familiennachzug",
+      "staatsangehörigkeit"
+    ],
+    "Klima und Energie": [
+      "klima",
+      "klimaschutz",
+      "co2",
+      "emission",
+      "erneuerbar",
+      "energiewende",
+      "heizungsgesetz",
+      "gebäudeenergie",
+      "windkraft",
+      "photovoltaik",
+      "strompreis"
+    ],
+    "Bundeswehr und Verteidigung": [
+      "bundeswehr",
+      "wehrdienst",
+      "wehrpflicht",
+      "verteidigung",
+      "nato",
+      "aufrüstung",
+      "soldat",
+      "rüstung",
+      "streitkräfte",
+      "bundesheer",
+      "armee",
+      "militär",
+      "luftraum"
+    ],
+    "Ukraine und Russland": [
+      "ukraine",
+      "russland",
+      "putin",
+      "kyjiw",
+      "kiew",
+      "selenskyj",
+      "taurus"
+    ],
+    "Haushalt und Schulden": [
+      "haushalt",
+      "schuldenbremse",
+      "sondervermögen",
+      "neuverschuldung",
+      "kredit",
+      "bundeshaushalt",
+      "haushaltsloch"
+    ],
+    "Wirtschaft und Industrie": [
+      "wirtschaft",
+      "industrie",
+      "mittelstand",
+      "standort",
+      "wettbewerbsfähig",
+      "bürokratie",
+      "unternehmen",
+      "konjunktur",
+      "rezession"
+    ],
+    "Steuern": [
+      "steuer",
+      "einkommensteuer",
+      "erbschaftsteuer",
+      "vermögensteuer",
+      "mehrwertsteuer",
+      "steuerentlastung",
+      "solidaritätszuschlag"
+    ],
+    "Gesundheit und Pflege": [
+      "gesundheit",
+      "krankenhaus",
+      "klinik",
+      "pflege",
+      "krankenkasse",
+      "krankenversicherung",
+      "arzt",
+      "ärzt",
+      "medikament"
+    ],
+    "Bürgergeld und Soziales": [
+      "bürgergeld",
+      "grundsicherung",
+      "sozialstaat",
+      "sozialleistung",
+      "kindergrundsicherung",
+      "armut",
+      "mindestlohn"
+    ],
+    "Wohnen und Bauen": [
+      "wohnung",
+      "wohnen",
+      "miete",
+      "mietpreisbremse",
+      "bauen",
+      "neubau",
+      "wohngeld"
+    ],
+    "Digitales und KI": [
+      "digital",
+      "künstliche intelligenz",
+      "algorithm",
+      "plattform",
+      "datenschutz",
+      "cyber",
+      "breitband",
+      "glasfaser"
+    ],
+    "Verkehr und Infrastruktur": [
+      "bahn",
+      "verkehr",
+      "autobahn",
+      "brücke",
+      "deutschlandticket",
+      "infrastruktur",
+      "schiene"
+    ],
+    "Bildung und Forschung": [
+      "bildung",
+      "schule",
+      "hochschule",
+      "forschung",
+      "bafög",
+      "ausbildung",
+      "kita"
+    ],
+    "Innere Sicherheit": [
+      "polizei",
+      "kriminalität",
+      "extremismus",
+      "terror",
+      "sicherheitsbehörde",
+      "messerangriff",
+      "verfassungsschutz"
+    ],
+    "Landwirtschaft": [
+      "landwirt",
+      "landwirtschaft",
+      "bauern",
+      "agrardiesel",
+      "tierhaltung",
+      "ernährung"
+    ]
+  },
+  "beschreibungen": {
+    "Rente": "Rente, Altersvorsorge, Rentenniveau, Renteneintrittsalter und die Finanzierung der Rentenversicherung",
+    "Migration": "Migration, Asyl, Flüchtlinge, Grenzkontrollen, Abschiebungen, Einwanderung und Integration",
+    "Klima und Energie": "Klimaschutz, CO2-Emissionen, erneuerbare Energien, Energiewende, Strompreise und Energieversorgung",
+    "Bundeswehr und Verteidigung": "Streitkräfte, Verteidigung, Wehrdienst, Wehrpflicht, Rüstung, NATO und militärische Sicherheit",
+    "Ukraine und Russland": "Der Krieg Russlands gegen die Ukraine, Unterstützung der Ukraine, Sanktionen gegen Russland",
+    "Haushalt und Schulden": "Staatshaushalt, öffentliche Schulden, Schuldenregeln, Neuverschuldung, Sondervermögen und Haushaltsdefizit",
+    "Wirtschaft und Industrie": "Wirtschaftslage, Industrie, Mittelstand, Wettbewerbsfähigkeit, Bürokratieabbau und Konjunktur",
+    "Steuern": "Steuern, Steuerentlastung, Einkommensteuer, Vermögensteuer, Erbschaftsteuer und Mehrwertsteuer",
+    "Gesundheit und Pflege": "Gesundheitssystem, Krankenhäuser, Ärzte, Pflege, Krankenversicherung und Medikamente",
+    "Bürgergeld und Soziales": "Sozialleistungen, Grundsicherung, Armut, Mindestlohn und Sozialstaat",
+    "Wohnen und Bauen": "Wohnungen, Mieten, Wohnungsbau, Wohnkosten und Wohngeld",
+    "Digitales und KI": "Digitalisierung, künstliche Intelligenz, Plattformen, Datenschutz und Cybersicherheit",
+    "Verkehr und Infrastruktur": "Bahn, Straßen, Brücken, öffentlicher Verkehr und Verkehrsinfrastruktur",
+    "Bildung und Forschung": "Schulen, Hochschulen, Ausbildung, Kinderbetreuung und Forschung",
+    "Innere Sicherheit": "Polizei, Kriminalität, Terrorismus, Extremismus und innere Sicherheit",
+    "Landwirtschaft": "Landwirtschaft, Bauern, Agrarpolitik, Tierhaltung und Ernährung"
   }
 }

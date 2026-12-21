@@ -124,7 +124,44 @@ def abstimmungen(wahlperioden=None):
         print(f"Abstimmungen WP {wp}: {len(polls)}")
 
 
-def alles():
-    stammdaten()
-    protokolle()
-    abstimmungen()
+def alles(laender=None):
+    from .laender import modul
+    for land in laender or config.LAENDER:
+        print(f"== {land}")
+        try:
+            if land == "DE":
+                stammdaten()
+                protokolle()
+                abstimmungen()
+            else:
+                modul(land).laden(config.RAW / land)
+        except Exception as e:  # ein Parlament darf ausfallen, ohne den Lauf zu stoppen
+            print(f"{land}: Fehler beim Laden ({e})")
+
+
+def pruefen(laender=None):
+    """Lädt je Land eine kleine Stichprobe in einen Prüfordner und liest sie. Zeigt, ob das Live-Format passt."""
+    import tempfile
+    from pathlib import Path
+
+    from .laender import modul
+    for land in laender or [l for l in config.LAENDER if l != "DE"]:
+        ordner = Path(tempfile.mkdtemp(prefix=f"redenradar_{land}_"))
+        print(f"== {land} (Stichprobe in {ordner})")
+        try:
+            m = modul(land)
+            if land == "PL":
+                m.laden(ordner, max_sitzungen=1)
+            elif land == "EU":
+                m.laden(ordner, max_seiten=1)
+            else:
+                m.laden(ordner)
+            d = m.lesen(ordner)
+            print({k: len(v) for k, v in d.items()})
+            if d["reden"]:
+                r = d["reden"][0]
+                print(f"Beispiel: {r['name']} ({r['fraktion']}), {r['datum']}: {' '.join(r['absaetze'])[:200]}")
+            else:
+                print("Keine Reden gelesen: Format prüfen, Rohdaten liegen im Ordner oben.")
+        except Exception as e:
+            print(f"{land}: Fehler ({e}); Rohdaten liegen im Ordner oben.")

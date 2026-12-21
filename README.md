@@ -1,7 +1,10 @@
-# Bundestags-Redenradar
+# Redenradar: Parlamentsreden im europäischen Vergleich
 
 Prototyp des Center for Data and Analytics: Was hat welcher Abgeordnete im Bundestag gesagt, und wie hat er abgestimmt?
 Alle Reden seit Beginn der 20. Wahlperiode (Oktober 2021), durchsuchbar nach Name, Wahlkreis und Inhalt.
+
+**Parlamente:** Deutscher Bundestag, österreichischer Nationalrat, französische Assemblée nationale, polnischer Sejm und Europäisches Parlament.
+Fraktionen werden über ihre europäische Parteienfamilie vergleichbar (`parteifamilien.json`), fremdsprachige Reden werden maschinell übersetzt und mit Original gezeigt, Themen ordnet ein mehrsprachiges Modell sprachunabhängig zu.
 
 **Funktionen**
 
@@ -63,8 +66,30 @@ Freischalten: im Repository unter Settings → Pages bei Source „Deploy from a
 | `python -m redenradar alles` | laden, bauen, Vektoren |
 | `python -m redenradar start` | Web-Oberfläche und API starten |
 | `python -m redenradar exportieren --ziel docs` | statische Demo erzeugen |
+| `python -m redenradar pruefen AT FR PL EU` | Stichprobe je Parlament laden und Format prüfen |
+| `python -m redenradar uebersetzen` | fremdsprachige Redestellen vorab übersetzen |
 
 Für den laufenden Betrieb reicht es, `alles` einmal pro Sitzungswoche laufen zu lassen.
+
+## Europa: Quellen je Parlament
+
+| Parlament | Reden | Abgeordnete | Abstimmungen | Lizenz | Live geprüft |
+|---|---|---|---|---|---|
+| Bundestag (DE) | DIP-API, Protokoll-XML | MdB-Stammdaten | abgeordnetenwatch.de | amtlich / CC0 | nein |
+| Nationalrat (AT) | Filter-API 211, HTML-Protokolle | aus den Protokollen | – (selten) | CC BY 4.0 | nein |
+| Assemblée nationale (FR) | Syceron-XML | AMO10-JSON | Scrutins-JSON | Licence Ouverte | nein |
+| Sejm (PL) | api.sejm.gov.pl, Wortmeldungen | api.sejm.gov.pl | api.sejm.gov.pl | prüfen | nein |
+| EU-Parlament (EU) | Open-Data-API v2 /speeches | HowTheyVote.eu | HowTheyVote.eu | CC BY 4.0 / prüfen | Abstimmungen ja |
+
+Die Formate der Live-Quellen sind nach Dokumentation und bekannten Werkzeugen (ParlAT, HowTheyVote) umgesetzt, aber außer den EU-Abstimmungen noch nicht gegen echte Daten getestet. Vor dem ersten großen Lauf:
+
+```bash
+python -m redenradar pruefen AT FR PL EU   # lädt je Land eine Stichprobe und zeigt, was gelesen wurde
+```
+
+Parteienfamilien: Zuordnung nach der Fraktion der Partei im EU-Parlament 2024–2029; unsichere Fälle (etwa Konfederacja, UDR, Centrum) stehen auf „ohne Zuordnung“ und sind markiert. Vor Veröffentlichung redaktionell prüfen.
+
+Übersetzung: `python -m redenradar uebersetzen [--land FR] [--limit N]` übersetzt fremdsprachige Abschnitte vorab (Claude-API, Cache in der Datenbank); sonst geschieht es beim ersten Aufruf.
 
 ## Datenquellen und Lizenzen
 
@@ -105,6 +130,9 @@ tests/         Tests und Generator für fiktive Beispieldaten
 | `CLAUDE_MODEL` | `claude-sonnet-5-5` | Modell für die Antworten |
 | `EMBED_MODEL` | `intfloat/multilingual-e5-base` | lokales Vektormodell |
 | `EMBED_BACKEND` | `st` | `hash` nur für Tests ohne Modell |
+| `REDENRADAR_LAENDER` | `DE,AT,FR,PL,EU` | Parlamente |
+| `THEMEN_MODUS` | `ki` | `ki` mehrsprachig über Vektoren, `begriffe` über Begriffslisten |
+| `THEMEN_MIN` | `0.82` | Mindest-Ähnlichkeit Rede/Thema, am echten Bestand kalibrieren |
 | `ABGLEICH_MIN` | `0.80` | Mindest-Ähnlichkeit im Abgleich Rede/Abstimmung, am echten Bestand nachjustieren |
 | `REDENRADAR_WP` | `20,21` | Wahlperioden |
 | `REDENRADAR_DATA` | `./data` | Datenordner |

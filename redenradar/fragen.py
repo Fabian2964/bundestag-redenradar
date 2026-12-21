@@ -7,12 +7,14 @@ nur die gefundenen Redestellen.
 import json
 import re
 
-from . import config, suche
+from . import config, suche, uebersetzen
+from .laender import LAENDER
 
-SYSTEM = """Du bist der Recherche-Assistent eines Datenprodukts einer überregionalen Qualitätszeitung zu Reden im Deutschen Bundestag.
+SYSTEM = """Du bist der Recherche-Assistent eines Datenprodukts einer überregionalen Qualitätszeitung zu Reden in europäischen Parlamenten (Bundestag, Nationalrat, Assemblée nationale, Sejm, Europäisches Parlament).
 Regeln:
 - Antworte ausschließlich auf Grundlage der nummerierten Auszüge aus Plenarprotokollen. Kein Vorwissen, keine Vermutungen.
-- Schreibe auf Deutsch eine sachliche Antwort in zwei bis drei Sätzen. Nenne Redner mit Fraktion. Keine Wertung, keine Parteinahme.
+- Schreibe auf Deutsch eine sachliche Antwort in zwei bis drei Sätzen. Nenne Redner mit Fraktion und Parlament. Keine Wertung, keine Parteinahme.
+- Auszüge können auf Französisch, Polnisch oder in anderen Sprachen sein. Die Antwort ist deutsch, die Zitate bleiben in der Originalsprache.
 - Wenn die Auszüge die Frage nicht beantworten, sage das in einem Satz.
 - Wähle bis zu fünf Belege. Jedes Zitat muss ein wörtlicher, zusammenhängender Ausschnitt aus dem jeweiligen Auszug sein (ein bis drei Sätze), unverändert.
 Antworte nur mit JSON: {"antwort": "...", "belege": [{"nr": 1, "zitat": "..."}]}"""
@@ -30,11 +32,11 @@ def frage(con, index, text, **filter_):
     if not config.ANTHROPIC_API_KEY:
         return {"antwort": None, "modell": None,
                 "hinweis": "Ohne API-Schlüssel zeigt der Redenradar nur die passendsten Redestellen.",
-                "belege": [{**t, "zitat": t["text"][:600]} for t in treffer[:5]]}
+                "belege": [{**t, "zitat": t["text"], "zitat_de": uebersetzen.de(con, t["text"], t["sprache"])} for t in treffer[:5]]}
 
     import anthropic
     auszuege = "\n\n".join(
-        f"[{i + 1}] {t['name']} ({t['fraktion'] or t['rolle'] or 'ohne Fraktion'}), {t['datum']}, "
+        f"[{i + 1}] {t['name']} ({t['fraktion'] or t['rolle'] or 'ohne Fraktion'}, {LAENDER[t['land']]['parlament']}), {t['datum']}, "
         f"Thema: {t['top'][:150]}\n{t['text']}" for i, t in enumerate(treffer))
     client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
     msg = client.messages.create(
@@ -55,7 +57,7 @@ def frage(con, index, text, **filter_):
             continue
         z = _norm(b.get("zitat", ""))
         if z and z in _norm(t["text"]):  # nur wörtliche Zitate
-            belege.append({**t, "zitat": z})
+            belege.append({**t, "zitat": z, "zitat_de": uebersetzen.de(con, z, t["sprache"])})
     return {"antwort": d.get("antwort") or "Die Antwort konnte nicht erzeugt werden.",
             "belege": belege, "modell": config.CLAUDE_MODEL,
             "verworfen": len(d.get("belege", [])) - len(belege)}
