@@ -81,31 +81,84 @@ function zweisprachig(original, de, sprache, tag = "div") {
 }
 
 // ---------- Abgeordnete ----------
+// Postleitzahl → Bundestagswahlkreis(e), Stand Wahlkreiseinteilung 2025 (Daten: OpenWahlkreisMap).
+// Die Wahlkreisnummern sind nach Ländern geordnet; daraus ergibt sich das Bundesland für die Landeslisten.
+const BUNDESLAENDER = [[11,"SH","Schleswig-Holstein"],[17,"MV","Mecklenburg-Vorpommern"],[23,"HH","Hamburg"],[53,"NI","Niedersachsen"],
+  [55,"HB","Bremen"],[65,"BB","Brandenburg"],[73,"ST","Sachsen-Anhalt"],[85,"BE","Berlin"],[149,"NW","Nordrhein-Westfalen"],
+  [165,"SN","Sachsen"],[187,"HE","Hessen"],[195,"TH","Thüringen"],[210,"RP","Rheinland-Pfalz"],[257,"BY","Bayern"],
+  [295,"BW","Baden-Württemberg"],[299,"SL","Saarland"]];
+const bundeslandVon = nr => BUNDESLAENDER.find(([bis]) => nr <= bis) || [];
+let letztePlz = "";
+const BEISPIEL_PLZ = ["60311", "80807", "10117", "04420"];
+const mdbName = m => [m.titel, m.vorname, m.nachname].filter(Boolean).join(" ");
+const mdbZeile = (m, neben) => `<li><a class="zeile" href="#mdb/${esc(m.id)}">
+      <div class="haupt">${esc(mdbName(m))}
+        <div class="neben">${punkt(m.fraktion, m.familie)}${esc(m.fraktion || "")} · ${neben ?? `${esc(m.land === "EU" ? "EU-Parlament" : parlament(m.land))}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}`}</div></div>
+      <span class="wert">${zahl(m.reden)}</span>${CHEVRON}</a></li>`;
+
+async function bundestagAlle() {
+  if (STATISCH) return (await j("abgeordnete")).filter(m => m.land === "DE");
+  return api(`/api/abgeordnete?q=&land=DE&limit=1000`);
+}
+
+async function plzErgebnis(plz) {
+  const [tabelle, namen, alle] = await Promise.all([j("plz"), j("wahlkreise"), bundestagAlle()]);
+  const eintrag = tabelle[plz];
+  if (eintrag == null) return `<p class="hinweis">Zur Postleitzahl ${esc(plz)} haben wir keinen Wahlkreis gefunden. Stimmt die Zahl?</p>`;
+  const nrs = [].concat(eintrag);
+  const [, kuerzel, land] = bundeslandVon(nrs[0]);
+  let h = nrs.length > 1
+    ? `<p class="hinweis">Die Postleitzahl ${esc(plz)} reicht über ${nrs.length} Wahlkreise. Welcher für Sie gilt, hängt von der Straße ab. Der erste ist der wahrscheinlichste.</p>`
+    : "";
+  for (const nr of nrs) {
+    const direkt = alle.filter(m => +m.wkr_nummer === nr);
+    h += `<h2 class="kopfzeile">Bundestag · Wahlkreis ${nr} · ${esc(namen[nr] || "")}</h2>
+      <ul class="gruppe">${direkt.map(m => mdbZeile(m, "Direkt gewählt")).join("")
+        || `<li><p class="leer">${STATISCH ? "In dieser Demo ist für diesen Wahlkreis niemand hinterlegt." : "Kein direkt gewählter Abgeordneter gefunden."}</p></li>`}</ul>`;
+  }
+  const liste = alle.filter(m => m.wkr_land === kuerzel && !nrs.includes(+m.wkr_nummer));
+  if (liste.length) h += `<h2 class="kopfzeile">Außerdem aus ${esc(land)}</h2>
+      <ul class="gruppe">${liste.map(m => mdbZeile(m)).join("")}</ul>
+      <p class="fussnote">Diese Abgeordneten vertreten ${esc(land)} über die Landesliste oder einen anderen Wahlkreis.</p>`;
+  return h;
+}
+
 function start() {
   const chips = [["", "Alle"], ...STAND.laender.map(l => [l.land, kurzname(l.land)])];
-  inhalt.innerHTML = `${kopf("Abgeordnete", "Was haben Abgeordnete in Europas Parlamenten gesagt, und wie haben sie abgestimmt?")}
+  inhalt.innerHTML = `${kopf("Abgeordnete", "Wer vertritt Sie? Geben Sie Ihre Postleitzahl ein, oder suchen Sie nach Namen in Europas Parlamenten.")}
     <form class="suchfeld" role="search" onsubmit="return false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-      <input type="search" id="q-mdb" placeholder="Name oder Wahlkreis" aria-label="Abgeordnete suchen" autocomplete="off" enterkeyhint="search">
+      <input type="search" id="q-mdb" placeholder="Postleitzahl oder Name" aria-label="Postleitzahl oder Name" autocomplete="off" enterkeyhint="search">
     </form>
-    ${chips.length > 2 ? `<div class="chips" role="group" aria-label="Parlament">${chips.map(([k, n]) => `<button aria-pressed="${k === LAND}" data-land="${k}">${esc(n)}</button>`).join("")}</div>` : ""}
-    <ul class="gruppe" id="treffer" aria-live="polite"></ul>`;
+    ${chips.length > 2 ? `<div class="chips" role="group" aria-label="Parlament">${chips.map(([k, n]) => `<button type="button" aria-pressed="${k === LAND}" data-land="${k}">${esc(n)}</button>`).join("")}</div>` : ""}
+    <div id="treffer" aria-live="polite"></div>
+    ${STATISCH ? `<p class="fussnote">Beispiel-Postleitzahlen: ${BEISPIEL_PLZ.map(p => `<a href="#plz/${p}" data-plz="${p}">${p}</a>`).join(", ")}</p>` : `<p class="fussnote">Die Postleitzahlsuche gilt für den Bundestag.</p>`}`;
   const q = $("#q-mdb");
-  let t;
+  let t, lauf = 0;
   const suche = async () => {
-    const liste = await api(`/api/abgeordnete?q=${encodeURIComponent(q.value)}&limit=25${LAND ? `&land=${LAND}` : ""}`).catch(() => []);
-    $("#treffer").innerHTML = liste.map(m => `<li><a class="zeile" href="#mdb/${esc(m.id)}">
-      <div class="haupt">${esc([m.titel, m.vorname, m.nachname].filter(Boolean).join(" "))}
-        <div class="neben">${punkt(m.fraktion, m.familie)}${esc(m.fraktion || "")} · ${esc(m.land === "EU" ? "EU-Parlament" : parlament(m.land))}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}</div></div>
-      <span class="wert">${zahl(m.reden)}</span>${CHEVRON}</a></li>`).join("") || `<li><p class="leer">Niemand gefunden.</p></li>`;
+    const wert = q.value.trim(), nr = ++lauf;
+    let h;
+    if (/^\d{5}$/.test(wert)) h = await plzErgebnis(wert).catch(fehler);
+    else if (/^\d{1,4}$/.test(wert) && !LAND) h = `<p class="hinweis">Bitte alle fünf Ziffern der Postleitzahl eingeben.</p>`;
+    else {
+      const liste = await api(`/api/abgeordnete?q=${encodeURIComponent(wert)}&limit=25${LAND ? `&land=${LAND}` : ""}`).catch(() => []);
+      h = `<ul class="gruppe">${liste.map(m => mdbZeile(m)).join("") || `<li><p class="leer">Niemand gefunden.</p></li>`}</ul>`;
+    }
+    if (nr !== lauf) return;
+    $("#treffer").innerHTML = h;
   };
-  q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(suche, 150); });
+  q.addEventListener("input", () => {
+    if (/^\d+$/.test(q.value.trim())) q.value = q.value.trim().slice(0, 5);
+    clearTimeout(t); t = setTimeout(suche, 150);
+    letztePlz = /^\d{5}$/.test(q.value) ? q.value : "";
+    history.replaceState(null, "", letztePlz ? `#plz/${letztePlz}` : "#start");
+  });
   inhalt.querySelectorAll("[data-land]").forEach(b => b.addEventListener("click", () => {
     LAND = b.dataset.land;
     inhalt.querySelectorAll("[data-land]").forEach(x => x.setAttribute("aria-pressed", x.dataset.land === LAND));
     suche();
   }));
-  suche();
+  return {q, suche};
 }
 
 async function profil(id, reiter = "reden") {
@@ -117,7 +170,7 @@ async function profil(id, reiter = "reden") {
   document.title = `${name} – Redenradar`;
   const ort = a.wkr_name ? (p.land === "DE" ? `Wahlkreis ${esc(a.wkr_name)}` : esc(a.wkr_name)) : (a.wkr_land ? `Landesliste ${esc(a.wkr_land)}` : "");
   const partei = p.land === "EU" && p.partei ? ` (${esc(p.partei)})` : "";
-  inhalt.innerHTML = `<a class="zurueck" href="#start">‹ Abgeordnete</a>
+  inhalt.innerHTML = `<a class="zurueck" href="${letztePlz ? `#plz/${letztePlz}` : "#start"}">‹ Abgeordnete</a>
     ${kopf(name, `${punkt(a.fraktion, a.familie)}${esc(a.fraktion || p.partei)}${partei} · ${esc(p.parlament)}${ort ? ` · ${ort}` : ""}`)}
     ${p.familie_name ? `<p class="fussnote" style="margin:-10px 0 14px">Europäische Parteienfamilie: ${esc(p.familie_name)}</p>` : ""}
     <div class="zahlen">
@@ -297,7 +350,7 @@ function route() {
   if (teil === "mdb" && id) profil(id, sub);
   else if (teil === "frage") frageSeite();
   else if (nav === "vergleich") vergleichSeite(id, sub);
-  else start();
+  else { const {q, suche} = start(); letztePlz = teil === "plz" && /^\d{5}$/.test(id || "") ? id : ""; q.value = letztePlz; suche(); }
   window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);

@@ -197,6 +197,7 @@ def vergleich(thema: str):
 
 if WEB.exists():
     app.mount("/static", StaticFiles(directory=WEB), name="static")
+    app.mount("/data", StaticFiles(directory=WEB / "data"), name="data")  # PLZ-Tabelle
 
     @app.get("/")
     def start():

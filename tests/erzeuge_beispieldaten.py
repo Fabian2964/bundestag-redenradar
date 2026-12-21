@@ -10,10 +10,10 @@ from xml.sax.saxutils import escape
 
 MDBS = [
     # id, vorname, nachname, partei, fraktion_lang, fraktion_kurz, wkr_nr, wkr_name, land
-    ("11099001", "Erika", "Musterfrau", "CDU", "Fraktion der CDU/CSU", "CDU/CSU", "182", "Frankfurt am Main I", "HE"),
-    ("11099002", "Jonas", "Beispiel", "SPD", "Fraktion der SPD", "SPD", "219", "München-Nord", "BY"),
-    ("11099003", "Lea", "Probst", "GRÜNE", "Fraktion BÜNDNIS 90/DIE GRÜNEN", "BÜNDNIS 90/DIE GRÜNEN", "75", "Berlin-Mitte", "BE"),
-    ("11099004", "Karl", "Testmann", "AfD", "Fraktion der AfD", "AfD", "155", "Leipzig-Land", "SN"),
+    ("11099001", "Erika", "Musterfrau", "CDU", "Fraktion der CDU/CSU", "CDU/CSU", "181", "Frankfurt am Main I", "HE"),
+    ("11099002", "Jonas", "Beispiel", "SPD", "Fraktion der SPD", "SPD", "216", "München-Nord", "BY"),
+    ("11099003", "Lea", "Probst", "GRÜNE", "Fraktion BÜNDNIS 90/DIE GRÜNEN", "BÜNDNIS 90/DIE GRÜNEN", "74", "Berlin-Mitte", "BE"),
+    ("11099004", "Karl", "Testmann", "AfD", "Fraktion der AfD", "AfD", "153", "Leipzig-Land", "SN"),
     ("11099005", "Mira", "Fiktiva", "Die Linke", "Fraktion Die Linke", "Die Linke", "", "", "TH"),
 ]
 

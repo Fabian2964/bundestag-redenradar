@@ -54,7 +54,7 @@ def test_abgeordnetensuche_name_und_wahlkreis(umgebung):
     _, c = umgebung
     assert c.get("/api/abgeordnete", params={"q": "Musterfrau"}).json()[0]["id"] == "11099001"
     assert c.get("/api/abgeordnete", params={"q": "Frankfurt"}).json()[0]["id"] == "11099001"
-    assert c.get("/api/abgeordnete", params={"q": "219"}).json()[0]["id"] == "11099002"
+    assert c.get("/api/abgeordnete", params={"q": "216"}).json()[0]["id"] == "11099002"
 
 
 def test_profil(umgebung):

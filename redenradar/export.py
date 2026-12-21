@@ -58,6 +58,8 @@ def exportiere(ziel="docs"):
             "SELECT a.text, r.id rede_id, r.redner_id, r.name, r.fraktion, r.familie, r.land, r.sprache, r.datum, "
             "r.top, r.link FROM abschnitt a JOIN rede r ON r.id = a.rede_id")])
 
+    for f in (WEB / "data").glob("*.json"):  # PLZ-Tabelle und Wahlkreisnamen
+        shutil.copy(f, ziel / "data" / f.name)
     for f in ("style.css", "app.js"):
         shutil.copy(WEB / f, ziel / "static" / f)
     html = (WEB / "index.html").read_text(encoding="utf-8")
