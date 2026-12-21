@@ -101,6 +101,46 @@ def abstimmungen(mid: str, limit: int = 30):
     return abgleich.fuer_mdb(con(), index(), mid, limit=limit)
 
 
+def _zaehle(rows):
+    z = {"ja": 0, "nein": 0, "enthalten": 0, "nicht abgegeben": 0}
+    for r in rows:
+        z[r[0] if r[0] in z else "nicht abgegeben"] += r[1]
+    return z
+
+
+@app.get("/api/wahlkreis/{nr}/abstimmungen")
+def wahlkreis_abstimmungen(nr: str, bundesland: str | None = None, limit: int = 8):
+    """Übersicht für einen Bundestagswahlkreis: die letzten namentlichen Abstimmungen mit dem Votum der
+    direkt gewählten Abgeordneten, dem Gesamtergebnis und dem Ergebnis der Abgeordneten aus dem Bundesland."""
+    c = con()
+    wp = c.execute("SELECT MAX(md.wp) FROM mandat md JOIN mdb m ON m.id = md.mdb_id WHERE m.land = 'DE'").fetchone()[0]
+    direkt = [dict(r) for r in c.execute(
+        "SELECT m.id, m.titel, m.vorname, m.nachname, md.fraktion, md.familie FROM mandat md JOIN mdb m ON m.id = md.mdb_id "
+        "WHERE m.land = 'DE' AND md.wp = ? AND md.wkr_nummer = ?", (wp, nr))]
+    ids = [d["id"] for d in direkt]
+    if ids:
+        ph = ",".join("?" * len(ids))
+        abst = c.execute(f"SELECT DISTINCT a.* FROM abstimmung a JOIN stimme s ON s.abstimmung_id = a.id "
+                         f"WHERE a.land = 'DE' AND s.mdb_id IN ({ph}) ORDER BY a.datum DESC LIMIT ?", (*ids, limit)).fetchall()
+    else:
+        abst = c.execute("SELECT * FROM abstimmung WHERE land = 'DE' ORDER BY datum DESC LIMIT ?", (limit,)).fetchall()
+    aus = []
+    for a in abst:
+        direkt_votum = {r["mdb_id"]: r["votum"] for r in c.execute(
+            f"SELECT mdb_id, votum FROM stimme WHERE abstimmung_id = ? AND mdb_id IN ({','.join('?' * len(ids)) or 'NULL'})",
+            (a["id"], *ids))}
+        gesamt = _zaehle(c.execute("SELECT votum, COUNT(*) FROM stimme WHERE abstimmung_id = ? GROUP BY votum", (a["id"],)))
+        land = None
+        if bundesland:
+            land = _zaehle(c.execute(
+                "SELECT s.votum, COUNT(*) FROM stimme s JOIN mandat md ON md.mdb_id = s.mdb_id AND md.wp = ? "
+                "WHERE s.abstimmung_id = ? AND COALESCE(NULLIF(md.wkr_land, ''), md.liste) = ? GROUP BY s.votum",
+                (wp, a["id"], bundesland)))
+        aus.append({"abstimmung": {k: a[k] for k in ("id", "datum", "titel", "beschreibung", "url")},
+                    "direkt": direkt_votum, "gesamt": gesamt, "bundesland": land})
+    return {"wahlkreis": nr, "bundesland": bundesland, "direkt": direkt, "abstimmungen": aus}
+
+
 @app.get("/api/reden/{rid}")
 def rede(rid: str):
     r = con().execute("SELECT * FROM rede WHERE id = ?", (rid,)).fetchone()

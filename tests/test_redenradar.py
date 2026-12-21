@@ -183,3 +183,13 @@ def test_abgleich_frankreich(umgebung):
     a = c.get("/api/abgeordnete/FR-PA990011/abstimmungen").json()
     rente = next(x for x in a if "retraites" in x["abstimmung"]["titel"])
     assert rente["votum"] == "nein" and rente["redestellen"] and rente["redestellen"][0]["text_de"]
+
+
+def test_wahlkreis_uebersicht(umgebung):
+    _, c = umgebung
+    w = c.get("/api/wahlkreis/181/abstimmungen", params={"bundesland": "HE"}).json()
+    assert [d["id"] for d in w["direkt"]] == ["11099001"]
+    rente = next(a for a in w["abstimmungen"] if a["abstimmung"]["titel"] == "Rentenpaket 2025")
+    assert rente["direkt"] == {"11099001": "ja"}
+    assert rente["gesamt"]["ja"] == 2 and rente["gesamt"]["nein"] == 2 and rente["gesamt"]["enthalten"] == 1
+    assert rente["bundesland"]["ja"] == 1

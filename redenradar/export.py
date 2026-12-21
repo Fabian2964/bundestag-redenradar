@@ -14,6 +14,14 @@ from . import api, db
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 
+# Bundestagswahlkreise 2025 sind nach Ländern nummeriert: letzte Nummer je Land
+BUNDESLAENDER = [(11, "SH"), (17, "MV"), (23, "HH"), (53, "NI"), (55, "HB"), (65, "BB"), (73, "ST"), (85, "BE"),
+                 (149, "NW"), (165, "SN"), (187, "HE"), (195, "TH"), (210, "RP"), (257, "BY"), (295, "BW"), (299, "SL")]
+
+
+def bundesland(nr):
+    return next((k for bis, k in BUNDESLAENDER if nr <= bis), None)
+
 
 def _schreibe(ziel, name, daten):
     p = ziel / "data" / f"{name}.json"
@@ -39,6 +47,13 @@ def exportiere(ziel="docs"):
     _schreibe(ziel, "trends", {l: {t: c.get("/api/trends", params={"thema": t, "land": l}).json() for t in aktiv}
                                for l in laender})
     _schreibe(ziel, "vergleich", {t: c.get("/api/vergleich", params={"thema": t}).json() for t in aktiv})
+
+    # Wahlkreis-Übersichten für die PLZ-Suche (nur Wahlkreise mit direkt gewählten Abgeordneten im Bestand)
+    wp = con.execute("SELECT MAX(md.wp) FROM mandat md JOIN mdb m ON m.id = md.mdb_id WHERE m.land = 'DE'").fetchone()[0]
+    for (nr,) in con.execute("SELECT DISTINCT md.wkr_nummer FROM mandat md JOIN mdb m ON m.id = md.mdb_id "
+                             "WHERE m.land = 'DE' AND md.wp = ? AND md.wkr_nummer IS NOT NULL", (wp,)).fetchall():
+        bl = bundesland(int(nr))
+        _schreibe(ziel, f"wahlkreis/{nr}", c.get(f"/api/wahlkreis/{nr}/abstimmungen", params={"bundesland": bl}).json())
 
     ids = [r[0] for r in con.execute("SELECT id FROM mdb")]
     for mid in ids:

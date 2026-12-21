@@ -117,6 +117,7 @@ async function plzErgebnis(plz) {
     h += `<h2 class="kopfzeile">Bundestag · Wahlkreis ${nr} · ${esc(namen[nr] || "")}</h2>
       <ul class="gruppe">${direkt.map(m => mdbZeile(m, "Direkt gewählt")).join("")
         || `<li><p class="leer">${STATISCH ? "In dieser Demo ist für diesen Wahlkreis niemand hinterlegt." : "Kein direkt gewählter Abgeordneter gefunden."}</p></li>`}</ul>`;
+    if (nr === nrs[0]) h += await abstimmungsUebersicht(nr, kuerzel, land);
   }
   const liste = alle.filter(m => m.wkr_land === kuerzel && !nrs.includes(+m.wkr_nummer));
   if (liste.length) h += `<h2 class="kopfzeile">Außerdem aus ${esc(land)}</h2>
@@ -130,6 +131,40 @@ async function plzErgebnis(plz) {
       ${eu.length > 3 ? `<li><button type="button" class="zeile mehr" data-eu-de>Alle ${eu.length} Abgeordneten aus Deutschland${CHEVRON}</button></li>` : ""}</ul>
       <p class="fussnote">Im EU-Parlament gibt es keine Wahlkreise; Deutschland wählt über bundesweite Listen. Wie die Parteien in Europa über dieselben Themen reden, zeigt der <a href="#vergleich">Vergleich</a>.</p>`;
   return h;
+}
+
+// Übersicht nach PLZ-Eingabe: wie im Wahlkreis abgestimmt wurde, ohne erst Abgeordnete anzuklicken
+const VOTUM_TEXT = {"ja": "Ja", "nein": "Nein", "enthalten": "Enthalten", "nicht abgegeben": "Nicht abgegeben"};
+const zaehlText = z => [["ja", "Ja"], ["nein", "Nein"], ["enthalten", "Enthaltung"]].filter(([k]) => z[k])
+  .map(([k, t]) => `${zahl(z[k])} ${k === "enthalten" && z[k] !== 1 ? "Enthaltungen" : t}`).join(" · ") || "keine Stimmen";
+function stimmBalken(z) {
+  const n = (z.ja + z.nein + z.enthalten) || 1;
+  return `<div class="stimmbalken" role="img" aria-label="${esc(zaehlText(z))}">${[["ja", "v-ja"], ["nein", "v-nein"], ["enthalten", "v-enthalten"]]
+    .filter(([k]) => z[k]).map(([k, c]) => `<i class="${c}" style="width:${(100 * z[k] / n).toFixed(1)}%"></i>`).join("")}</div>`;
+}
+
+async function abstimmungsUebersicht(nr, kuerzel, landname) {
+  let d;
+  try { d = STATISCH ? await j(`wahlkreis/${nr}`) : await api(`/api/wahlkreis/${nr}/abstimmungen?bundesland=${kuerzel}`); }
+  catch { return ""; }
+  if (!d || !d.abstimmungen.length) return "";
+  const einer = d.direkt.length === 1 ? d.direkt[0] : null;
+  return `<h2 class="kopfzeile">So wurde abgestimmt</h2>
+    <ul class="gruppe">${d.abstimmungen.map(a => {
+      const eigene = d.direkt.filter(m => a.direkt[m.id]);
+      const bl = a.bundesland && (a.bundesland.ja + a.bundesland.nein + a.bundesland.enthalten) ? a.bundesland : null;
+      return `<li class="abst"><div class="abst-kopf"><div>
+          <div class="rede"><div class="datum">${esc(datum(a.abstimmung.datum))}</div></div>
+          <h3>${esc(a.abstimmung.titel)}</h3></div>
+          ${einer && a.direkt[einer.id] ? `<span class="pille ${VOTUM[a.direkt[einer.id]] || "v-nicht"}">${esc(VOTUM_TEXT[a.direkt[einer.id]] || a.direkt[einer.id])}</span>` : ""}</div>
+        ${!einer ? eigene.map(m => `<div class="neben stimme-zeile">${esc(mdbName(m))}: <span class="pille ${VOTUM[a.direkt[m.id]] || "v-nicht"}">${esc(VOTUM_TEXT[a.direkt[m.id]] || "")}</span></div>`).join("") : ""}
+        ${stimmBalken(a.gesamt)}
+        <div class="neben">Bundestag: ${esc(zaehlText(a.gesamt))}</div>
+        ${bl ? `<div class="neben">Abgeordnete aus ${esc(landname)}: ${esc(zaehlText(bl))}</div>` : ""}
+      </li>`;
+    }).join("")}
+    ${einer ? `<li><a class="zeile" href="#mdb/${esc(einer.id)}/abstimmungen"><span class="haupt" style="color:var(--tint)">Alle Abstimmungen von ${esc(mdbName(einer))}, mit passenden Redestellen</span>${CHEVRON}</a></li>` : ""}</ul>
+    <p class="fussnote">${einer ? `Rechts das Votum von ${esc(mdbName(einer))}. ` : ""}Namentliche Abstimmungen, Quelle abgeordnetenwatch.de. Der Balken zeigt das Gesamtergebnis: grün Ja, rot Nein, grau Enthaltung.</p>`;
 }
 
 function start() {
