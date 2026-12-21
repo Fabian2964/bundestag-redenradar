@@ -48,7 +48,7 @@ def stand():
 def abgeordnete(q: str = Query("", max_length=80), land: str | None = None, limit: int = 20):
     """Suche nach Name, Wahlkreisname oder Wahlkreisnummer."""
     like = f"%{q.strip()}%"
-    sql = ("SELECT m.id, m.land, m.titel, m.vorname, m.nachname, md.fraktion, md.familie, md.wkr_nummer, md.wkr_name, "
+    sql = ("SELECT m.id, m.land, m.titel, m.vorname, m.nachname, m.partei, md.fraktion, md.familie, md.wkr_nummer, md.wkr_name, "
            "md.wkr_land, md.wp, (SELECT COUNT(*) FROM rede r WHERE r.redner_id = m.id) reden FROM mdb m "
            "JOIN mandat md ON md.mdb_id = m.id AND md.wp = (SELECT MAX(wp) FROM mandat WHERE mdb_id = m.id) "
            "WHERE ((m.vorname || ' ' || m.nachname) LIKE ? OR md.wkr_name LIKE ? OR md.wkr_nummer = ?)")

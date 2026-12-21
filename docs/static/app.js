@@ -11,6 +11,8 @@ const FARBE = {"CDU/CSU":"var(--cdu)","SPD":"#e3000f","Grüne":"#34a853","FDP":"
 const FAM = {EVP:"#3d7ec9",SD:"#e3000f",RENEW:"#f5b400",GRUENE:"#34a853",LINKE:"#9b1b30",EKR:"#1d4e89",PFE:"#5b2a86",ESN:"#7a4b26",OHNE:"#8e8e93"};
 const LANDFARBE = {DE:"var(--cdu)",AT:"#e4002b",FR:"#0055a4",PL:"#34a853",EU:"#f5b400"};
 const SPRACHE = {fr:"Französischen",pl:"Polnischen",en:"Englischen",it:"Italienischen",es:"Spanischen",nl:"Niederländischen",pt:"Portugiesischen"};
+const EUGRUPPE = {EPP:"EVP",SD:"S&D",RENEW:"Renew",GREEN_EFA:"Grüne/EFA",GUE_NGL:"Linke",ECR:"EKR",PFE:"PfE",ESN:"ESN",NI:"fraktionslos"};
+const fname = (f, land) => land === "EU" ? (EUGRUPPE[f] || f || "") : (f || "");
 const farbe = (f, fam) => FARBE[f] || FAM[fam] || "#8e8e93";
 const punkt = (f, fam) => (f || fam) ? `<span class="punkt" style="background:${farbe(f, fam)}"></span>` : "";
 const datum = (d, kurz) => d ? new Date(d.slice(0, 10) + "T12:00:00").toLocaleDateString("de-DE", kurz ? {day:"numeric", month:"short", year:"numeric"} : {day:"numeric", month:"long", year:"numeric"}) : "";
@@ -93,7 +95,7 @@ const BEISPIEL_PLZ = ["60311", "80807", "10117", "04420"];
 const mdbName = m => [m.titel, m.vorname, m.nachname].filter(Boolean).join(" ");
 const mdbZeile = (m, neben) => `<li><a class="zeile" href="#mdb/${esc(m.id)}">
       <div class="haupt">${esc(mdbName(m))}
-        <div class="neben">${punkt(m.fraktion, m.familie)}${esc(m.fraktion || "")} · ${neben ?? `${esc(m.land === "EU" ? "EU-Parlament" : parlament(m.land))}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}`}</div></div>
+        <div class="neben">${punkt(m.fraktion, m.familie)}${esc(fname(m.fraktion, m.land))}${m.land === "EU" && m.partei ? ` (${esc(m.partei)})` : ""} · ${neben ?? `${esc(m.land === "EU" ? "EU-Parlament" : parlament(m.land))}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}`}</div></div>
       <span class="wert">${zahl(m.reden)}</span>${CHEVRON}</a></li>`;
 
 async function bundestagAlle() {
@@ -120,6 +122,13 @@ async function plzErgebnis(plz) {
   if (liste.length) h += `<h2 class="kopfzeile">Außerdem aus ${esc(land)}</h2>
       <ul class="gruppe">${liste.map(m => mdbZeile(m)).join("")}</ul>
       <p class="fussnote">Diese Abgeordneten vertreten ${esc(land)} über die Landesliste oder einen anderen Wahlkreis.</p>`;
+  const eu = STAND.laender.some(l => l.land === "EU")
+    ? (STATISCH ? (await j("abgeordnete")).filter(m => m.land === "EU" && m.wkr_name === "Deutschland")
+                : await api(`/api/abgeordnete?q=Deutschland&land=EU&limit=200`)) : [];
+  if (eu.length) h += `<h2 class="kopfzeile">Im EU-Parlament</h2>
+      <ul class="gruppe">${eu.slice(0, 3).map(m => mdbZeile(m, "EU-Parlament")).join("")}
+      ${eu.length > 3 ? `<li><button type="button" class="zeile mehr" data-eu-de>Alle ${eu.length} Abgeordneten aus Deutschland${CHEVRON}</button></li>` : ""}</ul>
+      <p class="fussnote">Im EU-Parlament gibt es keine Wahlkreise; Deutschland wählt über bundesweite Listen. Wie die Parteien in Europa über dieselben Themen reden, zeigt der <a href="#vergleich">Vergleich</a>.</p>`;
   return h;
 }
 
@@ -146,6 +155,11 @@ function start() {
     }
     if (nr !== lauf) return;
     $("#treffer").innerHTML = h;
+    $("#treffer [data-eu-de]")?.addEventListener("click", () => {
+      LAND = "EU"; q.value = "Deutschland"; letztePlz = "";
+      inhalt.querySelectorAll("[data-land]").forEach(x => x.setAttribute("aria-pressed", x.dataset.land === LAND));
+      history.replaceState(null, "", "#start"); suche();
+    });
   };
   q.addEventListener("input", () => {
     if (/^\d+$/.test(q.value.trim())) q.value = q.value.trim().slice(0, 5);
@@ -171,7 +185,7 @@ async function profil(id, reiter = "reden") {
   const ort = a.wkr_name ? (p.land === "DE" ? `Wahlkreis ${esc(a.wkr_name)}` : esc(a.wkr_name)) : (a.wkr_land ? `Landesliste ${esc(a.wkr_land)}` : "");
   const partei = p.land === "EU" && p.partei ? ` (${esc(p.partei)})` : "";
   inhalt.innerHTML = `<a class="zurueck" href="${letztePlz ? `#plz/${letztePlz}` : "#start"}">‹ Abgeordnete</a>
-    ${kopf(name, `${punkt(a.fraktion, a.familie)}${esc(a.fraktion || p.partei)}${partei} · ${esc(p.parlament)}${ort ? ` · ${ort}` : ""}`)}
+    ${kopf(name, `${punkt(a.fraktion, a.familie)}${esc(fname(a.fraktion, p.land) || p.partei)}${partei} · ${esc(p.parlament)}${ort ? ` · ${ort}` : ""}`)}
     ${p.familie_name ? `<p class="fussnote" style="margin:-10px 0 14px">Europäische Parteienfamilie: ${esc(p.familie_name)}</p>` : ""}
     <div class="zahlen">
       <div><b>${zahl(p.reden)}</b><span>Reden</span></div>
@@ -191,6 +205,32 @@ async function profil(id, reiter = "reden") {
   if (reiter === "abstimmungen") abstimmungen(id);
   else if (reiter === "frage") frageForm($("#reiter-inhalt"), {mdb: id, name});
   else redenListe(id, p.themen);
+  europaKarte(p);
+}
+
+// Brücke nach Europa: Wie spricht die Parteienfamilie des Abgeordneten in den anderen Parlamenten über seine Themen?
+async function europaKarte(p, thema) {
+  const a = p.aktuell || {};
+  const themen = p.themen.slice(0, 3).map(t => t.thema);
+  if (!a.familie || a.familie === "OHNE" || !themen.length || STAND.laender.length < 2) return;
+  thema = thema || themen[0];
+  let v;
+  try { v = await api(`/api/vergleich?thema=${encodeURIComponent(thema)}`); } catch { return; }
+  const f = v?.familien.find(x => x.familie === a.familie);
+  if (!f) return;
+  const eintraege = Object.entries(f.werte).sort((x, y) => y[1] - x[1]);
+  const max = Math.max(1, ...eintraege.map(e => e[1]));
+  let ziel = $("#europa-karte");
+  if (!ziel) { inhalt.querySelector(".segment.voll")?.insertAdjacentHTML("beforebegin", `<section id="europa-karte"></section>`); ziel = $("#europa-karte"); }
+  if (!ziel) return;
+  ziel.innerHTML = `<h2 class="kopfzeile">Im europäischen Vergleich</h2>
+    <div class="karte europa">
+      <p class="europa-titel">${punkt(null, a.familie)}${esc(p.familie_name)}: Anteil der Redezeit zum Thema</p>
+      ${themen.length > 1 ? `<div class="chips" role="group" aria-label="Thema">${themen.map(t => `<button type="button" aria-pressed="${t === thema}" data-et="${esc(t)}">${esc(t)}</button>`).join("")}</div>` : `<p class="europa-thema">${esc(thema)}</p>`}
+      ${eintraege.map(([l, w]) => `<div class="fam-zeile${l === p.land ? " eigen" : ""}"><span>${esc(l)}</span><i style="width:${(100 * w / max).toFixed(1)}%;background:${FAM[a.familie]}"></i><b>${String(w).replace(".", ",")} %</b></div>`).join("")}
+      <a class="link" style="padding:0" href="#vergleich/${encodeURIComponent(thema)}/europa">Alle Parlamente und Parteien vergleichen</a>
+    </div>`;
+  ziel.querySelectorAll("[data-et]").forEach(b => b.addEventListener("click", () => europaKarte(p, b.dataset.et)));
 }
 
 async function redenListe(id, themen, thema) {
@@ -266,7 +306,7 @@ function frageForm(ziel, {mdb, name}) {
         ${r.antwort ? `<h2 class="kopfzeile">Antwort</h2><div class="karte"><p class="antwort">${esc(r.antwort)}</p></div>` : ""}
         ${r.hinweis ? `<p class="hinweis">${esc(r.hinweis)}</p>` : ""}
         ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat">${zweisprachig(b.zitat, b.zitat_de, b.sprache, "q")}
-          <div class="quelle"><a href="#mdb/${esc(b.redner_id)}">${punkt(b.fraktion, b.familie)}${esc(b.name)}</a><span>${esc(b.fraktion || "")}</span><span>${esc(parlament(b.land))}</span><span>${esc(datum(b.datum, true))}</span>
+          <div class="quelle"><a href="#mdb/${esc(b.redner_id)}">${punkt(b.fraktion, b.familie)}${esc(b.name)}</a><span>${esc(fname(b.fraktion, b.land))}</span><span>${esc(parlament(b.land))}</span><span>${esc(datum(b.datum, true))}</span>
           <a href="${esc(b.link)}" target="_blank" rel="noopener">Protokoll</a></div></li>`).join("")}</ul>` : `<p class="hinweis">Keine passende Stelle gefunden.</p>`}
         ${r.modell ? `<p class="fussnote">Antwort mit KI erstellt. Jedes Zitat wurde automatisch gegen das Protokoll geprüft.</p>` : ""}`;
     } catch (err) { $("#antwort").innerHTML = fehler(err); }
@@ -335,7 +375,7 @@ async function vergleichSeite(gewaehlt, ansicht) {
     ziel.innerHTML = `<h2 class="kopfzeile">${esc(parlament(ansicht))}: Anteil der Redezeit je Fraktion</h2>
       <div class="karte diagramm"><svg id="kurve" role="img"></svg></div>
       <p class="fussnote">Gemessen in gesprochenen Wörtern, je Quartal.</p>`;
-    linien($("#kurve"), d.perioden, d.reihen.map(r => ({name: r.fraktion.length > 16 ? r.fraktion.slice(0, 15) + "…" : r.fraktion, farbe: farbe(r.fraktion, r.familie), werte: r.werte})),
+    linien($("#kurve"), d.perioden, d.reihen.map(r => ({name: (r.fraktion = fname(r.fraktion, ansicht), r.fraktion).length > 16 ? r.fraktion.slice(0, 15) + "…" : r.fraktion, farbe: farbe(r.fraktion, r.familie), werte: r.werte})),
       `Anteil der Redezeit zum Thema ${gewaehlt} je Fraktion im ${parlament(ansicht)}`);
   }
 }

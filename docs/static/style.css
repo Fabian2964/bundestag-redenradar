@@ -149,3 +149,14 @@ details.original>*:not(summary){color:var(--label2);font-style:italic;display:bl
 .fam-zeile i{display:block;height:8px;border-radius:4px;min-width:2px}
 .fam-zeile b{font-weight:600;color:var(--label);text-align:right;font-variant-numeric:tabular-nums}
 .segment.voll button{padding:6px 8px}
+
+/* Brücke nach Europa */
+.europa{display:grid;gap:6px}
+.europa-titel{margin:0;font-weight:600}
+.europa-thema{margin:0;color:var(--label2);font-size:15px}
+.europa .chips{padding:2px 0 6px}
+.europa .chips button{background:var(--fuell)}
+.europa .chips button[aria-pressed=true]{background:var(--tint)}
+.fam-zeile.eigen span,.fam-zeile.eigen b{color:var(--label);font-weight:700}
+button.zeile.mehr{all:unset;box-sizing:border-box;display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px;min-height:44px;color:var(--tint);cursor:pointer}
+button.zeile.mehr:focus-visible{outline:3px solid var(--tint)}
