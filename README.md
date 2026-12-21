@@ -1,6 +1,6 @@
 # Redenradar: Parlamentsreden im europäischen Vergleich
 
-Prototyp des Center for Data and Analytics: Was hat welcher Abgeordnete im Bundestag gesagt, und wie hat er abgestimmt?
+Privates Projekt, Prototyp: Was hat welcher Abgeordnete im Bundestag gesagt, und wie hat er abgestimmt?
 Alle Reden seit Beginn der 20. Wahlperiode (Oktober 2021), durchsuchbar nach Name, Wahlkreis und Inhalt.
 
 **Parlamente:** Deutscher Bundestag, österreichischer Nationalrat, französische Assemblée nationale, polnischer Sejm und Europäisches Parlament.
@@ -10,7 +10,7 @@ Fraktionen werden über ihre europäische Parteienfamilie vergleichbar (`parteif
 
 - **Abgeordneten-Profil:** Suche nach Name, Wahlkreisname oder Wahlkreisnummer; Zahl der Reden, Themen, alle Reden im Volltext mit Link zum amtlichen Protokoll.
 - **Fragen an den Bundestag:** Frage stellen, die KI antwortet in zwei bis drei Sätzen und zeigt bis zu fünf wörtliche Zitate mit Redner, Datum und Link. Jedes Zitat wird automatisch gegen den Protokolltext geprüft, nicht wörtliche Zitate werden verworfen. Ohne API-Schlüssel gibt es nur die passendsten Redestellen.
-- **Themen-Trends:** Anteil der Redezeit je Fraktion und Quartal für eine feste, von der Redaktion editierbare Themenliste (`themen.json`).
+- **Themen-Trends:** Anteil der Redezeit je Fraktion und Quartal für eine feste, editierbare Themenliste (`themen.json`).
 - **Rede und Abstimmung:** Zu jeder namentlichen Abstimmung das Votum und daneben die passendsten Stellen aus den eigenen Reden. Eine Stelle passt, wenn die Rede dasselbe Thema hat wie die Abstimmung oder inhaltlich sehr ähnlich ist. Es gibt keine Bewertung, der Leser urteilt selbst.
 
 Zwischenrufe und Beifall werden bewusst nicht ausgewertet, ebenso wenig Reden des Präsidiums.
@@ -40,20 +40,29 @@ Die Oberfläche folgt Apples Human Interface Guidelines: Systemschrift, große T
 Segment-Steuerung, Tab-Leiste unten auf dem Handy, Tippflächen ab 44 Punkt, heller und dunkler Modus
 mit Systemfarben. Keine Bibliotheken, keine externen Schriften.
 
-## Öffentliche Demo (GitHub Pages)
+## Öffentliche Version (GitHub Pages)
 
-Der Ordner `docs/` enthält eine statische Demo mit **fiktiven** Abgeordneten und Redetexten.
-Sie braucht keinen Server; statt der KI-Fragefunktion sucht sie nach Stichworten.
-Neu erzeugen:
+**https://fabian2964.github.io/bundestag-redenradar/**
+
+Der Ordner `docs/` enthält eine statische Version mit den **echten** Reden, Abgeordneten und namentlichen Abstimmungen der 21. Wahlperiode, nur für den Bundestag. Sie braucht keinen Server und keine Schlüssel; statt der KI-Fragefunktion gibt es eine Stichwortsuche.
+
+Daten aktualisieren (Node.js ab Version 18 und `curl`):
 
 ```bash
-export REDENRADAR_DATA=demo EMBED_BACKEND=hash
-python tests/erzeuge_beispieldaten.py demo/raw
-python -m redenradar bauen && python -m redenradar vektoren
-python -m redenradar exportieren --ziel docs
+node werkzeug/laden.mjs      # neue Protokolle, Stammdaten und Abstimmungen nach .cache/ laden
+node werkzeug/bauen.mjs      # docs/data neu erzeugen, gibt einen Prüfbericht aus
+node werkzeug/vorschau.mjs   # Vorschau unter http://localhost:8123/
 ```
 
-Freischalten: im Repository unter Settings → Pages bei Source „Deploy from a branch“, Branch `main`, Ordner `/docs` wählen.
+Danach `docs/data` committen und pushen. Der Befehl `exportieren --ziel docs` weiter unten würde diese Version mit der Demo überschreiben.
+
+Was automatisch zugeordnet wird und danebenliegen kann:
+
+- **Themen** nach Stichwortlisten in `werkzeug/bauen.mjs`. Eine Rede kann zu mehreren Themen gehören oder zu keinem.
+- **Redestellen neben Abstimmungen** nach den prägenden Wörtern im Titel der Debatte. Ob Rede und Votum zusammenpassen, wird nicht bewertet.
+- **Voten** über Name und Fraktion, weil Bundestag und abgeordnetenwatch.de keine gemeinsame Kennung haben.
+
+Nicht enthalten sind Zwischenrufe, Zwischenfragen, Worte des Präsidiums und Reden von Regierungsmitgliedern ohne Mandat. Quellen sind `dserver.bundestag.de`, die MdB-Stammdaten des Bundestages und abgeordnetenwatch.de (CC0). Die Postleitzahlen stammen aus [OpenWahlkreisMap](https://github.com/maximilion-ai/OpenWahlkreisMap) (MIT) und [yetzt/postleitzahlen](https://github.com/yetzt/postleitzahlen), © OpenStreetMap-Mitwirkende (ODbL).
 
 ## Befehle
 
@@ -87,7 +96,7 @@ Die Formate der Live-Quellen sind nach Dokumentation und bekannten Werkzeugen (P
 python -m redenradar pruefen AT FR PL EU   # lädt je Land eine Stichprobe und zeigt, was gelesen wurde
 ```
 
-Parteienfamilien: Zuordnung nach der Fraktion der Partei im EU-Parlament 2024–2029; unsichere Fälle (etwa Konfederacja, UDR, Centrum) stehen auf „ohne Zuordnung“ und sind markiert. Vor Veröffentlichung redaktionell prüfen.
+Parteienfamilien: Zuordnung nach der Fraktion der Partei im EU-Parlament 2024–2029; unsichere Fälle (etwa Konfederacja, UDR, Centrum) stehen auf „ohne Zuordnung“ und sind markiert. Vor Veröffentlichung prüfen.
 
 Übersetzung: `python -m redenradar uebersetzen [--land FR] [--limit N]` übersetzt fremdsprachige Abschnitte vorab (Claude-API, Cache in der Datenbank); sonst geschieht es beim ersten Aufruf.
 
@@ -117,7 +126,7 @@ redenradar/
   abgleich.py  Rede und Abstimmung nebeneinander
   api.py       FastAPI und Auslieferung der Oberfläche
 web/           Leseroberfläche (HTML, CSS, JavaScript ohne Bibliotheken)
-themen.json    Themenliste der Redaktion
+themen.json    Themenliste
 tests/         Tests und Generator für fiktive Beispieldaten
 ```
 
@@ -147,10 +156,9 @@ pip install pytest && pytest -q
 
 Die Tests laufen mit fiktiven Personen und Redetexten (`tests/erzeuge_beispieldaten.py`). Geprüft werden unter anderem: Präsidium und Zwischenfragen werden nicht der Rede zugerechnet, Stimmen werden zugeordnet, und erfundene KI-Zitate werden verworfen.
 
-## Offene Punkte vor einer Veröffentlichung
+## Offene Punkte vor einer Veröffentlichung der vollen Version
 
 - Lizenz- und Nutzungsbedingungen der DIP-API rechtlich prüfen lassen.
-- Schwellenwert `ABGLEICH_MIN` und Themenbegriffe am echten Bestand mit der Redaktion kalibrieren.
-- Stichproben der KI-Antworten redaktionell abnehmen; Prompt in `fragen.py`.
-- Paywall-Einbindung mit dem Produktteam klären.
+- Schwellenwert `ABGLEICH_MIN` und Themenbegriffe am echten Bestand kalibrieren.
+- Stichproben der KI-Antworten prüfen; Prompt in `fragen.py`.
 - Ältere Wahlperioden (vor 2017 anderes XML-Format) brauchen einen zweiten Parser.

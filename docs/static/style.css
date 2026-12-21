@@ -119,7 +119,7 @@ details.rede summary::-webkit-details-marker{display:none}
 .abst{padding:14px 16px}
 .abst-kopf{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .abst h3{font-size:17px;font-weight:600;margin:0}
-.pille{font:600 13px var(--font);padding:4px 10px;border-radius:12px;color:#fff;white-space:nowrap}
+.pille{font:600 13px var(--font);padding:4px 10px;border-radius:12px;color:#fff;white-space:nowrap;flex:none}
 .v-ja{background:var(--gruen)}.v-nein{background:var(--rot)}.v-enthalten{background:var(--grau)}.v-nicht{background:var(--fuell);color:var(--label2)}
 .abst .aus-reden{border-left:3px solid var(--fuell);padding-left:12px;margin-top:10px;font-size:15px}
 

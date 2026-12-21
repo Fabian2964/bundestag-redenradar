@@ -1,5 +1,5 @@
 {
-  "_hinweis": "Zuordnung nationaler Fraktionen zu europäischen Parteienfamilien nach der Fraktion ihrer Partei im EU-Parlament (Wahlperiode 2024–2029). Vor Veröffentlichung redaktionell prüfen. Muster sind Teilstrings, Groß- und Kleinschreibung egal; der erste Treffer zählt. Einträge mit 'pruefen' sind unsicher und stehen vorerst auf 'ohne'.",
+  "_hinweis": "Zuordnung nationaler Fraktionen zu europäischen Parteienfamilien nach der Fraktion ihrer Partei im EU-Parlament (Wahlperiode 2024–2029). Vor Veröffentlichung prüfen. Muster sind Teilstrings, Groß- und Kleinschreibung egal; der erste Treffer zählt. Einträge mit 'pruefen' sind unsicher und stehen vorerst auf 'ohne'.",
   "familien": {
     "EVP": "Christdemokraten und Konservative (EVP)",
     "SD": "Sozialdemokraten (S&D)",
