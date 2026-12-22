@@ -239,3 +239,10 @@ summary.balkenzeile::-webkit-details-marker{display:none}
 .wkr-karte svg.frei{touch-action:none;cursor:grab}
 .zoom{position:absolute;right:10px;bottom:10px;display:grid;gap:6px}
 .zoom button{width:44px;height:44px;border:0;border-radius:22px;background:var(--bg);color:var(--tint);font:500 24px/1 var(--font);cursor:pointer}
+
+/* Zusammenfassungen */
+.kurz{background:var(--fuell);border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:15px;line-height:1.4;white-space:normal}
+.kurz ul{margin:6px 0;padding-left:18px}
+.kurz li{margin:4px 0}
+.kurz small{color:var(--label2);font-size:13px}
+.stelle{margin:0 0 4px;color:var(--label2);font-size:13px}

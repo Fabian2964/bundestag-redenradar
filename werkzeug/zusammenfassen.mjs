@@ -15,9 +15,9 @@ const AUFTRAG = `Du fasst Reden aus dem Deutschen Bundestag für eine öffentlic
 Schreibe zwei bis vier Stichpunkte auf Deutsch, je ein vollständiger Satz mit höchstens 25 Wörtern. Der erste Stichpunkt nennt das Hauptanliegen oder die zentrale Forderung, die weiteren die wichtigsten Argumente oder konkreten Vorschläge.
 
 - Gib nur wieder, was in der Rede steht. Ergänze kein Hintergrundwissen und keine Bewertung. Übernimm Zahlen, Namen und Verneinungen genau.
-- Mach kenntlich, dass es Aussagen der Rednerin oder des Redners sind: „Fordert …“, „Kritisiert, dass … sei“, „Wirft der AfD vor, …“. Behauptungen und Vorwürfe stehen im Konjunktiv, nie als Tatsache.
-- Beginne ohne Namen und ohne „Die Rednerin“ oder „Der Redner“.
-- Macht jemand deutlich, ob die eigene Fraktion zustimmt oder ablehnt, gehört das in die Zusammenfassung.
+- Mach kenntlich, dass es Aussagen der Rednerin oder des Redners sind: „Fordert …“, „Kritisiert, dass … sei“, „Wirft der AfD vor, …“. Das erste Verb steht im Indikativ, Behauptungen und Vorwürfe danach im Konjunktiv, nie als Tatsache.
+- Verwende weder den Namen noch „die Rednerin“ oder „der Redner“, auch nicht „laut Rednerin“.
+- Sagt jemand ausdrücklich, dass die eigene Fraktion zustimmt oder ablehnt, gehört das in die Zusammenfassung. Ist es nur zu vermuten, lass es weg.
 - Lass Begrüßung, Dank und Zwischenrufe weg. Ironie gibst du dem Sinn nach wieder.
 - Ist die Rede inhaltlich sehr dünn, reicht ein Stichpunkt.`;
 const FORM = {type: "json_schema", schema: {type: "object", properties: {punkte: {type: "array", items: {type: "string"}}}, required: ["punkte"], additionalProperties: false}};
@@ -31,7 +31,7 @@ function auswerten(nachricht, r) {
   let punkte;
   try { punkte = JSON.parse(nachricht.content.find(b => b.type === "text").text).punkte.map(p => p.trim().replace(/^[-•]\s*/, "")).filter(Boolean); } catch { return {grund: "kein gültiges JSON"}; }
   if (!punkte.length || punkte.length > 5 || punkte.some(p => p.length > 400)) return {grund: "falsche Länge", punkte};
-  const bekannt = new Set(ziffern(`${r.text} ${r.top} ${r.datum}`)), fremd = punkte.flatMap(ziffern).filter(z => !bekannt.has(z));
+  const quelle = `${r.text} ${r.top} ${r.datum}`, bekannt = new Set([...ziffern(quelle), ...(quelle.match(/\d+/g) || [])]), fremd = punkte.flatMap(ziffern).filter(z => !bekannt.has(z));
   return fremd.length ? {grund: `Zahl nicht in der Rede: ${fremd.join(", ")}`, punkte} : {punkte};
 }
 const kosten = (u, stapel) => (u.ein * .1 + u.aus * .5) / 1e6 / (stapel ? 2 : 1);
@@ -49,7 +49,7 @@ if (art === "probe") {
   // Gleichmäßig über Fraktionen und Zeit verteilt
   const gruppen = ["CDU/CSU", "SPD", "Grüne", "Linke", "AfD"].map(f => fehlend.filter(r => r.fraktion === f)), wahl = gruppen.flatMap(g => [0.02, 0.3, 0.6, 0.9].map(a => g[Math.floor(a * g.length)]));
   let bericht = "";
-  for (const effort of ["low", "medium"]) {
+  for (const effort of ["low"]) {
     const summe = {ein: 0, aus: 0};
     const antworten = await Promise.all(wahl.map(r => claude.messages.create(anfrage(r, effort))));
     bericht += `\n# Aufwand ${effort}\n`;

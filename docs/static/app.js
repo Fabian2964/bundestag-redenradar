@@ -82,7 +82,7 @@ async function stichwortSuche(f) {
     if (!beste?.n) continue;
     gesehen.add(redner);
     const m = person.get(redner);
-    belege.push({zitat: beste.t, redner_id: redner, name: mdbName(m), fraktion: m.fraktion, familie: m.familie, land: "DE", datum, link: `https://dserver.bundestag.de/btp/21/${sitzung}.pdf`});
+    belege.push({zitat: beste.t, rede_id: id, redner_id: redner, name: mdbName(m), fraktion: m.fraktion, familie: m.familie, land: "DE", datum, link: `https://dserver.bundestag.de/btp/21/${sitzung}.pdf`});
   }
   return {antwort: null, belege, hinweis: treffer.length ? `${treffer.length === 1 ? "Eine Rede enthält" : `${zahl(treffer.length)} Reden enthalten`} mindestens eines Ihrer Stichworte. Gezeigt werden die passendsten Stellen${f.mdb ? "" : ", je Person eine"}.` : ""};
 }
@@ -104,10 +104,15 @@ async function bedeutungsSuche(f, fortschritt) {
     if (gesehen.has(schluessel)) continue;
     gesehen.add(schluessel);
     const zitat = m.passagen((await j(`rede/${redner}`))[id] || "")[t.stelle], p = person.get(redner);
-    if (zitat) belege.push({zitat, redner_id: redner, name: mdbName(p), fraktion: p.fraktion, familie: p.familie, land: "DE", datum, link: `https://dserver.bundestag.de/btp/21/${sitzung}.pdf`});
+    if (zitat) belege.push({zitat, rede_id: id, redner_id: redner, name: mdbName(p), fraktion: p.fraktion, familie: p.familie, land: "DE", datum, link: `https://dserver.bundestag.de/btp/21/${sitzung}.pdf`});
   }
   return {antwort: null, belege, hinweis: belege.length ? `Gezeigt werden die inhaltlich ähnlichsten Stellen${f.mdb ? ", je Rede eine" : ", je Person eine"}. Ein Programm wählt sie aus, sie können auch danebenliegen oder das Gegenteil vertreten.` : ""};
 }
+
+// Stichpunkte zu einer Rede, soweit es welche gibt
+const kurzVon = person => j(`kurz/${person}`).catch(() => ({}));
+const kurzHtml = punkte => punkte?.length ? `<div class="kurz"><b>Die Rede in Kürze</b><ul>${punkte.map(p => `<li>${esc(p)}</li>`).join("")}</ul><small>Von einer KI zusammengefasst, kann Fehler enthalten. Maßgeblich ist das Protokoll.</small></div>` : "";
+const mitKurz = async r => { await Promise.all(r.belege.map(async b => { b.kurz = (await kurzVon(b.redner_id))[b.rede_id]; })); return r; };
 
 const laden = () => `<p class="laden">Wird geladen …</p>`;
 const fehler = e => `<p class="hinweis">Das hat nicht geklappt: ${esc(e.message)}</p>`;
@@ -491,7 +496,7 @@ async function redenListe(id, themen, thema, p) {
   ziel.querySelectorAll("details.rede").forEach(d => d.addEventListener("toggle", async () => {
     if (!d.open || d.dataset.geladen) return;
     const r = await api(`/api/reden/${encodeURIComponent(id)}/${encodeURIComponent(d.dataset.id)}`);
-    d.querySelector(".volltext").innerHTML = zweisprachig(r.text, r.text_de, r.sprache);
+    d.querySelector(".volltext").innerHTML = kurzHtml((await kurzVon(id))[d.dataset.id]) + zweisprachig(r.text, r.text_de, r.sprache);
     d.dataset.geladen = 1;
   }));
 }
@@ -570,10 +575,11 @@ function frageForm(ziel, {mdb, name}) {
       const f = {frage: text, mdb: mdb || null, land: $("#frage-land")?.value || null, von: $("#frage-von").value || null, bis: $("#frage-bis").value || null};
       const r = art === "sinn" ? await bedeutungsSuche(f, mb => { const l = $("#antwort .laden"); if (l) l.textContent = `Wird geladen … ${Math.min(BEDEUTUNG_MB, Math.round(mb))} von ${BEDEUTUNG_MB} MB`; })
         : await api("/api/frage", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(f)});
+      await mitKurz(r);
       $("#antwort").innerHTML = `
         ${r.antwort ? `<h2 class="kopfzeile">Antwort</h2><div class="karte"><p class="antwort">${esc(r.antwort)}</p></div>` : ""}
         ${r.hinweis ? `<p class="hinweis">${esc(r.hinweis)}</p>` : ""}
-        ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat">${zweisprachig(b.zitat, b.zitat_de, b.sprache, "q")}
+        ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat">${kurzHtml(b.kurz)}${b.kurz?.length ? `<p class="stelle">Passende Stelle im Wortlaut</p>` : ""}${zweisprachig(b.zitat, b.zitat_de, b.sprache, "q")}
           <div class="quelle"><a href="#mdb/${esc(b.redner_id)}">${punkt(b.fraktion, b.familie)}${esc(b.name)}</a><span>${esc(fname(b.fraktion, b.land))}</span><span>${esc(parlament(b.land))}</span><span>${esc(datum(b.datum, true))}</span>
           <a href="${esc(b.link)}" target="_blank" rel="noopener">Protokoll</a></div></li>`).join("")}</ul>` : `<p class="hinweis">Keine passende Stelle gefunden.</p>`}
         ${r.modell ? `<p class="fussnote">Antwort mit KI erstellt. Jedes Zitat wurde automatisch gegen das Protokoll geprüft.</p>` : ""}`;
