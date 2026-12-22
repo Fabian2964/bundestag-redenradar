@@ -111,7 +111,7 @@ async function bedeutungsSuche(f, fortschritt) {
 
 // Stichpunkte zu einer Rede, soweit es welche gibt
 const kurzVon = person => j(`kurz/${person}`).catch(() => ({}));
-const kurzHtml = punkte => punkte?.length ? `<div class="kurz"><b>Die Rede in Kürze</b><ul>${punkte.map(p => `<li>${esc(p)}</li>`).join("")}</ul><small>Von einer KI zusammengefasst, kann Fehler enthalten. Maßgeblich ist das Protokoll.</small></div>` : "";
+const kurzHtml = (punkte, name) => punkte?.length ? `<div class="kurz"><b>${name ? `Die Rede von ${esc(name)}` : "Die Rede"} in Kürze</b><ul>${punkte.map(p => `<li>${esc(p)}</li>`).join("")}</ul><small>Von einer KI zusammengefasst, kann Fehler enthalten. Maßgeblich ist das Protokoll.</small></div>` : "";
 const mitKurz = async r => { await Promise.all(r.belege.map(async b => { b.kurz = (await kurzVon(b.redner_id))[b.rede_id]; })); return r; };
 
 const laden = () => `<p class="laden">Wird geladen …</p>`;
@@ -579,7 +579,7 @@ function frageForm(ziel, {mdb, name}) {
       $("#antwort").innerHTML = `
         ${r.antwort ? `<h2 class="kopfzeile">Antwort</h2><div class="karte"><p class="antwort">${esc(r.antwort)}</p></div>` : ""}
         ${r.hinweis ? `<p class="hinweis">${esc(r.hinweis)}</p>` : ""}
-        ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat">${kurzHtml(b.kurz)}${b.kurz?.length ? `<p class="stelle">Passende Stelle im Wortlaut</p>` : ""}${zweisprachig(b.zitat, b.zitat_de, b.sprache, "q")}
+        ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat">${kurzHtml(b.kurz, b.name)}${b.kurz?.length ? `<p class="stelle">Passende Stelle im Wortlaut</p>` : ""}${zweisprachig(b.zitat, b.zitat_de, b.sprache, "q")}
           <div class="quelle"><a href="#mdb/${esc(b.redner_id)}">${punkt(b.fraktion, b.familie)}${esc(b.name)}</a><span>${esc(fname(b.fraktion, b.land))}</span><span>${esc(parlament(b.land))}</span><span>${esc(datum(b.datum, true))}</span>
           <a href="${esc(b.link)}" target="_blank" rel="noopener">Protokoll</a></div></li>`).join("")}</ul>` : `<p class="hinweis">Keine passende Stelle gefunden.</p>`}
         ${r.modell ? `<p class="fussnote">Antwort mit KI erstellt. Jedes Zitat wurde automatisch gegen das Protokoll geprüft.</p>` : ""}`;

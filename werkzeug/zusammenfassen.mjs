@@ -31,6 +31,7 @@ function auswerten(nachricht, r) {
   let punkte;
   try { punkte = JSON.parse(nachricht.content.find(b => b.type === "text").text).punkte.map(p => p.trim().replace(/^[-•]\s*/, "")).filter(Boolean); } catch { return {grund: "kein gültiges JSON"}; }
   if (!punkte.length || punkte.length > 5 || punkte.some(p => p.length > 400)) return {grund: "falsche Länge", punkte};
+  if (punkte.some(p => /\bRedner(in)?\b|^(Sie|Er) /.test(p))) return {grund: "spricht über die Person", punkte}; // Das Geschlecht wäre geraten
   const quelle = `${r.text} ${r.top} ${r.datum}`, bekannt = new Set([...ziffern(quelle), ...(quelle.match(/\d+/g) || [])]), fremd = punkte.flatMap(ziffern).filter(z => !bekannt.has(z));
   return fremd.length ? {grund: `Zahl nicht in der Rede: ${fremd.join(", ")}`, punkte} : {punkte};
 }
