@@ -1,7 +1,7 @@
 // Fasst Reden mit Claude Haiku in Stichpunkten zusammen und schreibt sie nach docs/data/kurz/<Person>.json: {"<Rede>": ["…", "…"]}.
 // Aufruf: node werkzeug/zusammenfassen.mjs probe   20 Beispiele, schreibt nur einen Bericht
 //         node werkzeug/zusammenfassen.mjs neue    fehlende Reden, höchstens 1500 (täglicher Lauf)
-//         node werkzeug/zusammenfassen.mjs alle    fehlende Reden ohne Obergrenze (einmalig)
+//         node werkzeug/zusammenfassen.mjs alle    fehlende Reden ohne Obergrenze, auch bisher verworfene (von Hand)
 // Der Schlüssel steht in ANTHROPIC_API_KEY. Stapelaufträge kosten die Hälfte und werden bei einem Abbruch beim nächsten Lauf wieder aufgenommen.
 import { readFile, writeFile, readdir, mkdir, appendFile } from "node:fs/promises";
 import Anthropic from "@anthropic-ai/sdk";
@@ -21,7 +21,11 @@ Schreibe zwei bis vier Stichpunkte auf Deutsch, je ein vollständiger Satz mit h
 - Lass Begrüßung, Dank und Zwischenrufe weg. Ironie gibst du dem Sinn nach wieder.
 - Ist die Rede inhaltlich sehr dünn, reicht ein Stichpunkt.`;
 const FORM = {type: "json_schema", schema: {type: "object", properties: {punkte: {type: "array", items: {type: "string"}}}, required: ["punkte"], additionalProperties: false}};
-const anfrage = (r, effort = "low") => ({model: MODELL, max_tokens: 4000, system: AUFTRAG, output_config: {effort, format: FORM},
+// Zusatz für den zweiten Versuch, nachdem eine Antwort verworfen wurde
+const NOCHMAL = `
+
+Ein früherer Versuch wurde verworfen. Beachte deshalb besonders: Jeder Stichpunkt beginnt direkt mit einem Verb wie „Fordert“ oder „Kritisiert“, nie mit „Sie“, „Er“, „Die Rednerin“ oder „Der Redner“. Das Wort „Redner“ kommt in keiner Form vor. Nenne nur Zahlen und Jahreszahlen, die genau so in der Rede stehen, rechne nichts um und ergänze keine Jahre.`;
+const anfrage = (r, effort = "low", nochmal = false) => ({model: MODELL, max_tokens: 4000, system: AUFTRAG + (nochmal ? NOCHMAL : ""), output_config: {effort, format: FORM},
   messages: [{role: "user", content: `Debatte: ${r.top}\nDatum: ${r.datum}\nFraktion: ${r.fraktion}\n\n<rede>\n${r.text}\n</rede>`}]});
 
 // Liefert die Stichpunkte oder den Grund, warum die Antwort nicht taugt
@@ -41,7 +45,7 @@ const personen = new Map((await lies("abgeordnete.json")).map(m => [m.id, m])), 
 for (const datei of await readdir(new URL("reden/", DATEN))) {
   const id = datei.slice(0, -5), liste = await lies(`reden/${datei}`), texte = await lies(`rede/${datei}`);
   kurz.set(id, await lies(`kurz/${datei}`, {}));
-  for (const r of liste) if (r.woerter >= AB_WOERTERN && !kurz.get(id)[r.id]) fehlend.push({...r, person: id, name: `${personen.get(id).vorname} ${personen.get(id).nachname}`, fraktion: personen.get(id).fraktion, text: texte[r.id]});
+  for (const r of liste) if (r.woerter >= AB_WOERTERN && (art === "alle" ? !kurz.get(id)[r.id]?.length : !kurz.get(id)[r.id])) fehlend.push({...r, person: id, name: `${personen.get(id).vorname} ${personen.get(id).nachname}`, fraktion: personen.get(id).fraktion, text: texte[r.id], leer: !!kurz.get(id)[r.id]});
 }
 fehlend.sort((a, b) => b.datum.localeCompare(a.datum) || a.id.localeCompare(b.id));
 console.log(`${fehlend.length} Reden ohne Zusammenfassung`);
@@ -86,7 +90,7 @@ if (offen.size) for await (const s of claude.messages.batches.list({limit: 20}))
   if (s.processing_status !== "canceling" && offen.size) await einsammeln(s);
 }
 for (let runde = 1; runde <= 2 && offen.size; runde++) {
-  const stapel = await claude.messages.batches.create({requests: [...offen.values()].map(r => ({custom_id: KENNUNG + r.id, params: anfrage(r, runde === 1 ? process.env.AUFWAND || "low" : "medium")}))});
+  const stapel = await claude.messages.batches.create({requests: [...offen.values()].map(r => ({custom_id: KENNUNG + r.id, params: runde === 1 && !r.leer ? anfrage(r) : anfrage(r, "medium", true)}))});
   console.log(`Runde ${runde}: Auftrag ${stapel.id} mit ${offen.size} Reden`);
   await einsammeln(stapel);
 }

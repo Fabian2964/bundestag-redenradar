@@ -1,8 +1,12 @@
 name: Reden zusammenfassen
 
-# Fasst Reden mit Claude Haiku zusammen. Läuft vorerst nur von Hand, bis die Beispiele freigegeben sind.
+# Läuft nach jeder erfolgreichen Datenaktualisierung und fasst neue Reden mit Claude Haiku zusammen.
 # Der Schlüssel ANTHROPIC_API_KEY liegt in der Umgebung github-pages.
 on:
+  workflow_run:
+    workflows: ["Daten aktualisieren"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       art:
