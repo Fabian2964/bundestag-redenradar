@@ -22,6 +22,24 @@ function pfad(g) {
   }
   return teile.join("");
 }
+// Platz für die Beschriftung: der Punkt im Inneren, der am weitesten vom Rand entfernt ist
+function mitte(g) {
+  const kanten = ringe(g).flatMap(r => r.map(punkt).map((p, i, a) => [p, a[(i + 1) % a.length]])), xs = kanten.map(k => k[0][0]), ys = kanten.map(k => k[0][1]);
+  const abstand = (x, y) => {
+    let innen = false, d = Infinity;
+    for (const [[ax, ay], [bx, by]] of kanten) {
+      if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) innen = !innen;
+      const l = (bx - ax) ** 2 + (by - ay) ** 2, t = l ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l)) : 0;
+      d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), (y - ay - t * (by - ay)) * 1.6)); // Schrift ist breiter als hoch
+    }
+    return innen ? d : -d;
+  };
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), N = 30;
+  let best = [0, 0, -Infinity];
+  for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) { const x = x0 + (x1 - x0) * i / N, y = y0 + (y1 - y0) * j / N, d = abstand(x, y); if (d > best[2]) best = [Math.round(x), Math.round(y), d]; }
+  return best.slice(0, 2);
+}
 const wahlkreise = Object.fromEntries(wk.features.map(f => [f.properties.WKR_NR, pfad(f.geometry)])), laender = Object.fromEntries(land.features.map(f => [KUERZEL[f.properties.LAND_NR], pfad(f.geometry)]));
 if (Object.keys(wahlkreise).length !== 299 || Object.values(wahlkreise).some(p => !p) || Object.keys(laender).length !== 16) throw new Error("Karte unvollständig");
-await writeFile(new URL("../docs/data/karte.json", import.meta.url), JSON.stringify({breite, hoehe, wahlkreise, laender}));
+await writeFile(new URL("../docs/data/karte.json", import.meta.url), JSON.stringify({breite, hoehe, wahlkreise, laender,
+  mitten: {...Object.fromEntries(wk.features.map(f => [f.properties.WKR_NR, mitte(f.geometry)])), ...Object.fromEntries(land.features.map(f => [KUERZEL[f.properties.LAND_NR], mitte(f.geometry)]))}}));

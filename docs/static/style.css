@@ -234,3 +234,8 @@ summary.balkenzeile::-webkit-details-marker{display:none}
 .partei small{grid-column:1/-1;color:var(--label2);font-size:13px}
 .parteien .textknopf{font-size:15px;min-height:44px;display:inline-flex;align-items:center}
 #treffer,#vergleich-inhalt{scroll-margin-top:calc(60px + env(safe-area-inset-top))}
+#namen text{font-family:var(--font);font-weight:600;text-anchor:middle;fill:var(--label);stroke:var(--karte);stroke-linejoin:round;paint-order:stroke;pointer-events:none;user-select:none}
+#namen text.an{fill:var(--tint)}
+.wkr-karte svg.frei{touch-action:none;cursor:grab}
+.zoom{position:absolute;right:10px;bottom:10px;display:grid;gap:6px}
+.zoom button{width:44px;height:44px;border:0;border-radius:22px;background:var(--bg);color:var(--tint);font:500 24px/1 var(--font);cursor:pointer}

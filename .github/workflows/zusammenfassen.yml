@@ -1,0 +1,51 @@
+name: Reden zusammenfassen
+
+# Fasst Reden mit Claude Haiku zusammen. Läuft vorerst nur von Hand, bis die Beispiele freigegeben sind.
+# Der Schlüssel ANTHROPIC_API_KEY liegt in der Umgebung github-pages.
+on:
+  workflow_dispatch:
+    inputs:
+      art:
+        description: Umfang
+        type: choice
+        options: [probe, neue, alle]
+        default: probe
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: zusammenfassen
+
+jobs:
+  zusammenfassen:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --prefix werkzeug
+      - run: node werkzeug/zusammenfassen.mjs "$ART"
+        env:
+          ART: ${{ inputs.art || 'neue' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Veröffentlichen
+        if: inputs.art != 'probe'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/kurz
+          if git diff --cached --quiet; then echo "Nichts Neues"; exit 0; fi
+          git commit -qm "Neue Zusammenfassungen"
+          git pull -q --rebase
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds"

@@ -2,8 +2,9 @@
   "name": "redenradar-werkzeug",
   "private": true,
   "type": "module",
-  "description": "Nur für die Bedeutungssuche nötig: berechnet die Vektoren der Redestellen",
+  "description": "Für die Vektoren der Bedeutungssuche und die Zusammenfassungen",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.24.0",
     "@huggingface/tokenizers": "0.2.0",
     "onnxruntime-node": "1.30.0"
   }

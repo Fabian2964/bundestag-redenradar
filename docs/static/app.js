@@ -338,25 +338,56 @@ async function karteSeite(land, nr) {
       <svg id="wkr" role="img" aria-label="${landname ? `Karte der Wahlkreise in ${esc(landname)}` : "Karte der Bundestagswahlkreise"}. Dieselbe Auswahl bieten die beiden Listen darüber.">
         ${Object.entries(k.wahlkreise).map(([n, d]) => { const m = direkt.get(+n), l = bundeslandVon(+n)[1];
           return `<path d="${d}" data-w="${n}" class="wk${land && l !== land ? " fern" : ""}${+n === nr ? " an" : ""}" style="fill:${m ? farbe(m.fraktion, m.familie) : "var(--label3)"}"><title>${esc(land ? namen[n] : bundeslandVon(+n)[2])}</title></path>`; }).join("")}
-        ${Object.values(k.laender).map(d => `<path d="${d}" class="grenze"/>`).join("")}
-        ${nr ? `<path d="${k.wahlkreise[nr]}" class="wahl"/>` : ""}</svg>
+        ${Object.entries(k.laender).map(([l, d]) => `<path d="${d}" class="grenze" data-l="${l}"/>`).join("")}
+        ${nr ? `<path d="${k.wahlkreise[nr]}" class="wahl"/>` : ""}<g id="namen" aria-hidden="true"></g></svg>
+      <div class="zoom"><button type="button" id="k-plus" aria-label="Vergrößern">+</button><button type="button" id="k-minus" aria-label="Verkleinern">−</button></div>
       ${land ? `<a class="knopf-klein" href="#karte">Ganz Deutschland</a>` : ""}
     </div>
     <p class="fussnote legende">${vertreten.map(f => `<span>${punkt(f)}${esc(f)}</span>`).join("")}${direkt.size < 299 ? `<span><span class="punkt" style="background:var(--label3)"></span>niemand direkt gewählt</span>` : ""}</p>
-    <p class="fussnote">Farbe: heutige Fraktion der direkt gewählten Person. Weitere Abgeordnete kommen über die Landeslisten in den Bundestag.</p>
+    <p class="fussnote">Farbe: heutige Fraktion der direkt gewählten Person. Weitere Abgeordnete kommen über die Landeslisten in den Bundestag. Fehlende Namen erscheinen beim Vergrößern.</p>
     <div id="treffer" aria-live="polite"></div>`;
   $("#k-land").addEventListener("change", e => location.hash = e.target.value ? `karte/${e.target.value}` : "karte");
   $("#k-wkr").addEventListener("change", e => location.hash = e.target.value ? `wahlkreis/${e.target.value}` : `karte/${land}`);
   const svg = $("#wkr"), flaechen = [...svg.querySelectorAll(".wk")];
   const kasten = l => { const b = l.map(p => p.getBBox()), x = Math.min(...b.map(r => r.x)), y = Math.min(...b.map(r => r.y));
     return {x, y, w: Math.max(...b.map(r => r.x + r.width)) - x, h: Math.max(...b.map(r => r.y + r.height)) - y}; };
-  const zeige = ({x, y, w, h}) => { const r = .04 * Math.max(w, h); svg.setAttribute("viewBox", [x - r, y - r, w + 2 * r, h + 2 * r].map(Math.round).join(" ")); };
+  let sicht;
+  const setze = s => { sicht = s; svg.setAttribute("viewBox", s.map(Math.round).join(" ")); beschrifte(); };
+  const zeige = ({x, y, w, h}) => { const r = .04 * Math.max(w, h); setze([x - r, y - r, w + 2 * r, h + 2 * r]); };
+  // Namen in gleichbleibender Schriftgröße. Was sich überdecken würde, erscheint erst beim Vergrößern.
+  const beschrifte = () => {
+    const g = $("#namen"), einheit = Math.max(sicht[2] / svg.clientWidth, sicht[3] / svg.clientHeight), px = land ? 11 : 12, belegt = [];
+    const rang = n => { const b = (land ? flaechen.find(p => +p.dataset.w === n) : svg.querySelector(`.grenze[data-l="${n}"]`)).getBBox(); return n === nr ? Infinity : b.width * b.height; };
+    const wer = land ? inLand : BUNDESLAENDER.map(b => b[1]);
+    g.innerHTML = [...wer].sort((a, b) => rang(b) - rang(a)).map(n => {
+      const [x, y] = k.mitten[n], zeilen = (land ? namen[n] : BUNDESLAENDER.find(b => b[1] === n)[2]).replace(/ [–-] /g, " –\n").replace(/(\p{Ll}{3,}-)(?=\p{Lu})/gu, "$1\n").split("\n");
+      return `<text style="font-size:${px * einheit}px;stroke-width:${3 * einheit}px"${n === nr ? ` class="an"` : ""}>${zeilen.map((z, i) => `<tspan x="${x}" y="${y + (i - (zeilen.length - 1) / 2 + .35) * px * 1.1 * einheit}">${esc(z)}</tspan>`).join("")}</text>`; }).join("");
+    const luft = 2 * einheit;
+    for (const t of [...g.children]) {
+      const b = t.getBBox(), x = b.x - luft, y = b.y, x2 = b.x + b.width + luft, y2 = b.y + b.height;
+      if (belegt.some(r => x < r[2] && x2 > r[0] && y < r[3] && y2 > r[1])) t.remove(); else belegt.push([x, y, x2, y2]);
+    }
+  };
+  const zoome = f => { const [x, y, w, h] = sicht, max = 1.1 * Math.max(k.breite, k.hoehe), s = Math.min(f, max / Math.max(w, h)); if (Math.max(w, h) * s < 150) return;
+    svg.classList.add("frei"); setze([x + w * (1 - s) / 2, y + h * (1 - s) / 2, w * s, h * s]); };
+  $("#k-plus").addEventListener("click", () => zoome(1 / 1.7));
+  $("#k-minus").addEventListener("click", () => zoome(1.7));
+  // Nach dem Vergrößern lässt sich der Ausschnitt verschieben
+  let zug = null, gezogen = false;
+  svg.addEventListener("pointerdown", e => { gezogen = false; if (svg.classList.contains("frei")) zug = {x: e.clientX, y: e.clientY, sicht}; });
+  svg.addEventListener("pointermove", e => {
+    if (!zug || (!gezogen && Math.hypot(e.clientX - zug.x, e.clientY - zug.y) < 6)) return;
+    if (!gezogen) { gezogen = true; svg.setPointerCapture(e.pointerId); }
+    const [x, y, w, h] = zug.sicht, m = Math.max(w / svg.clientWidth, h / svg.clientHeight);
+    sicht = [x - (e.clientX - zug.x) * m, y - (e.clientY - zug.y) * m, w, h]; svg.setAttribute("viewBox", sicht.map(Math.round).join(" "));
+  });
+  for (const art of ["pointerup", "pointercancel"]) svg.addEventListener(art, () => { zug = null; });
   zeige(land ? kasten(flaechen.filter(p => bundeslandVon(+p.dataset.w)[1] === land)) : {x: 0, y: 0, w: k.breite, h: k.hoehe});
   const winzig = p => { const r = p.getBoundingClientRect(); return Math.min(r.width, r.height) < 26; };
-  const naeher = p => { const b = kasten([p]), s = 5 * Math.max(b.w, b.h); zeige({x: b.x + b.w / 2 - s / 2, y: b.y + b.h / 2 - s / 2, w: s, h: s}); };
+  const naeher = p => { const b = kasten([p]), s = 5 * Math.max(b.w, b.h); zeige({x: b.x + b.w / 2 - s / 2, y: b.y + b.h / 2 - s / 2, w: s, h: s}); svg.classList.add("frei"); };
   if (nr) { const p = flaechen.find(p => +p.dataset.w === nr); if (winzig(p)) naeher(p); }
   svg.addEventListener("click", e => {
-    const p = e.target.closest(".wk"); if (!p) return;
+    const p = e.target.closest(".wk"); if (!p || gezogen) return;
     const n = +p.dataset.w, l = bundeslandVon(n)[1];
     if (l !== land) location.hash = `karte/${l}`;
     else if (winzig(p)) naeher(p);
