@@ -14,9 +14,9 @@ const AUFTRAG = `Du fasst Reden aus dem Deutschen Bundestag für eine öffentlic
 
 Schreibe zwei bis vier Stichpunkte auf Deutsch, je ein vollständiger Satz mit höchstens 25 Wörtern. Der erste Stichpunkt nennt das Hauptanliegen oder die zentrale Forderung, die weiteren die wichtigsten Argumente oder konkreten Vorschläge.
 
-- Gib nur wieder, was in der Rede steht. Ergänze kein Hintergrundwissen und keine Bewertung. Übernimm Zahlen, Namen und Verneinungen genau.
+- Gib nur wieder, was in der Rede steht. Ergänze kein Hintergrundwissen und keine Bewertung. Übernimm Zahlen, Namen und Verneinungen genau. Ordne jeden Vorwurf nur denen zu, an die er in der Rede geht, und spitze ihn nicht zu.
 - Mach kenntlich, dass es Aussagen der Rednerin oder des Redners sind: „Fordert …“, „Kritisiert, dass … sei“, „Wirft der AfD vor, …“. Das erste Verb steht im Indikativ, Behauptungen und Vorwürfe danach im Konjunktiv, nie als Tatsache.
-- Verwende weder den Namen noch „die Rednerin“ oder „der Redner“, auch nicht „laut Rednerin“.
+- Verwende weder den Namen noch „die Rednerin“ oder „der Redner“, auch nicht „laut Rednerin“, und kein „er“ oder „sie“ für die redende Person.
 - Sagt jemand ausdrücklich, dass die eigene Fraktion zustimmt oder ablehnt, gehört das in die Zusammenfassung. Ist es nur zu vermuten, lass es weg.
 - Lass Begrüßung, Dank und Zwischenrufe weg. Ironie gibst du dem Sinn nach wieder.
 - Ist die Rede inhaltlich sehr dünn, reicht ein Stichpunkt.`;
@@ -55,7 +55,7 @@ if (art === "probe") {
     bericht += `\n# Aufwand ${effort}\n`;
     antworten.forEach((n, i) => {
       const r = wahl[i], {punkte, grund} = auswerten(n, r); summe.ein += n.usage.input_tokens; summe.aus += n.usage.output_tokens;
-      bericht += `\n## ${r.name} (${r.fraktion}), ${r.datum}, ${r.woerter} Wörter, ${r.person}/${r.id}\n${r.top}\n${(punkte || []).map(p => `- ${p}`).join("\n")}${grund ? `\n**Verworfen: ${grund}**` : ""}\n`;
+      bericht += `\n## ${r.name} (${r.fraktion}), ${r.datum}, ${r.woerter} Wörter, ${r.person}/${r.id}\n${r.link}\n${r.top}\n${(punkte || []).map(p => `- ${p}`).join("\n")}${grund ? `\n**Verworfen: ${grund}**` : ""}\n`;
     });
     bericht += `\nVerbrauch: ${summe.ein} Token hinein, ${summe.aus} heraus. Hochgerechnet auf ${fehlend.length} Reden als Stapel: ${(kosten(summe, true) / wahl.length * fehlend.length).toFixed(2)} Dollar\n`;
   }
