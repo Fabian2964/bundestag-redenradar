@@ -1,0 +1,51 @@
+name: Daten aktualisieren
+
+# Holt neue Reden, Abstimmungen und Abgeordnete, prüft sie und veröffentlicht sie. Läuft täglich gegen 5 oder 6 Uhr deutscher Zeit.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: aktualisieren
+
+jobs:
+  aktualisieren:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/cache@v6
+        with:
+          path: .cache
+          key: quellen-${{ github.run_id }}
+          restore-keys: quellen-
+      - run: node werkzeug/laden.mjs
+      - run: npm ci --ignore-scripts --prefix werkzeug
+      - run: node werkzeug/bauen.mjs > .cache/bericht.json
+      - run: node werkzeug/vektoren.mjs
+      - run: node werkzeug/pruefen.mjs
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data docs/vektoren
+          if git diff --cached --quiet; then
+            # GitHub schaltet Zeitpläne nach 60 Tagen ohne Änderung ab. In der Sommerpause hält ein leerer Commit den Ablauf wach.
+            alter=$(( ($(date +%s) - $(git log -1 --format=%ct)) / 86400 ))
+            if [ "$alter" -lt 40 ]; then echo "Nichts Neues"; exit 0; fi
+            git commit --allow-empty -m "Keine neuen Daten, Zeitplan bleibt aktiv"
+          else
+            git commit -m "Daten aktualisiert, Stand $(node -p 'require("./docs/data/stand.json").bis')"
+          fi
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds"
