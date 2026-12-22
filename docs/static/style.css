@@ -174,3 +174,31 @@ details.weitere summary::-webkit-details-marker{display:none}
 details.weitere summary::after{content:"\00a0›";display:inline-block;transition:transform .2s}
 details.weitere[open] summary::after{transform:rotate(90deg)}
 #europa-karte{margin-top:32px}
+
+/* Teilnahme und Abstimmungen nach Thema */
+.karte .neben,.themengruppe .neben{font-size:13px;color:var(--label2)}
+.teilnahme{margin:0;font-size:15px}.teilnahme b{font-size:22px;font-variant-numeric:tabular-nums}
+.v-teil{background:var(--balken)}
+details.mehr summary{cursor:pointer;color:var(--tint);font-size:13px;min-height:32px;display:flex;align-items:center;list-style:none}
+details.mehr summary::-webkit-details-marker,.themengruppe>summary::-webkit-details-marker{display:none}
+details.mehr{margin-top:4px}
+.verpasst{list-style:none;margin:4px 0 0;padding:0;font-size:15px}
+.verpasst li{padding:8px 0;border-top:.5px solid var(--trenner)}
+.verpasst span{display:block;font-size:13px;color:var(--label2)}
+.themengruppen{display:grid;gap:8px}
+.themengruppe>summary{cursor:pointer;list-style:none}
+.themengruppe[open]>summary .chevron{transform:rotate(90deg)}
+.themengruppe>ul{border-top:.5px solid var(--trenner);border-radius:0}
+
+/* Reden je Thema */
+.balkenzeile{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:9px 16px;font-size:15px}
+.balkenzeile b{font-variant-numeric:tabular-nums;font-weight:600}
+.balkenzeile i{grid-column:1/-1;display:block;height:6px;min-width:2px;border-radius:3px;background:var(--grau)}
+.balkenzeile[aria-pressed=true] i{background:var(--balken)}.balkenzeile[aria-pressed=true] span{color:var(--tint);font-weight:600}
+.balkenzeile:focus-visible{outline:3px solid var(--tint);outline-offset:-3px}
+.textknopf{all:unset;cursor:pointer;color:var(--tint);text-transform:none;letter-spacing:0}
+.textknopf:focus-visible,.pin:focus-visible{outline:3px solid var(--tint)}
+
+/* Anpinnen */
+.pin{all:unset;cursor:pointer;color:var(--tint);font-size:15px;min-height:44px;display:inline-flex;align-items:center;margin-top:-10px}
+@media (max-width:430px){.zahlen div{padding:14px 12px}.zahlen b{font-size:19px}}

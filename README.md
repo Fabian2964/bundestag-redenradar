@@ -60,6 +60,8 @@ Was automatisch zugeordnet wird und danebenliegen kann:
 
 - **Themen** nach Stichwortlisten in `werkzeug/bauen.mjs`. Eine Rede kann zu mehreren Themen gehören oder zu keinem.
 - **Redestellen neben Abstimmungen** nach den prägenden Wörtern im Titel der Debatte. Ob Rede und Votum zusammenpassen, wird nicht bewertet.
+- **Abstimmungen in der Sache:** Die Datei `werkzeug/einordnung.mjs` hält für jede Abstimmung fest, worum es ging und ob ein Ja für oder gegen die Vorlage war. Neue Abstimmungen, die dort fehlen, erscheinen mit dem reinen Votum und ohne Deutung.
+- **Teilnahme:** Gezählt werden nur Abstimmungen während der Zeit im Bundestag. Gründe für fehlende Stimmen stehen nicht in den Daten, außer beim Mutterschutz.
 - **Voten** über Name und Fraktion, weil Bundestag und abgeordnetenwatch.de keine gemeinsame Kennung haben.
 
 Nicht enthalten sind Zwischenrufe, Zwischenfragen, Worte des Präsidiums und Reden von Regierungsmitgliedern ohne Mandat. Quellen sind `dserver.bundestag.de`, die MdB-Stammdaten des Bundestages und abgeordnetenwatch.de (CC0). Die Postleitzahlen stammen aus [OpenWahlkreisMap](https://github.com/maximilion-ai/OpenWahlkreisMap) (MIT) und [yetzt/postleitzahlen](https://github.com/yetzt/postleitzahlen), © OpenStreetMap-Mitwirkende (ODbL).
