@@ -47,5 +47,6 @@ jobs:
           else
             git commit -m "Daten aktualisiert, Stand $(node -p 'require("./docs/data/stand.json").bis')"
           fi
+          git pull -q --rebase
           git push
           gh api -X POST "repos/${{ github.repository }}/pages/builds"

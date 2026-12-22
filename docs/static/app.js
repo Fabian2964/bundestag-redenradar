@@ -223,7 +223,46 @@ async function pinListe() {
   if (!da.length) return "";
   const profile = await Promise.all(da.map(m => j(`profil/${m.id}`).catch(() => null)));
   return `<h2 class="kopfzeile">Angepinnt</h2><ul class="gruppe">${da.map((m, i) => mdbZeile(m, profile[i]?.bis ? `Letzte Rede ${esc(datum(profile[i].bis, true))}` : "Noch keine Rede")).join("")}</ul>
-    <p class="fussnote">Nur in diesem Browser gespeichert.</p>`;
+    <p class="fussnote">Nur in diesem Browser gespeichert.${mailZiel() ? ` <a href="#emails">E-Mails zu diesen Abgeordneten einstellen</a>` : ""}</p>`;
+}
+
+// ---------- E-Mails: Auswahl an ein eigenes, privates GitHub-Repository übergeben ----------
+// Freigeschaltet wird das je Browser über #emails/<Konto>/<Repository>. Die Seite selbst kennt weder Konto noch Zugangsdaten:
+// Sie öffnet bei GitHub ein ausgefülltes Formular, abgeschickt wird es dort vom angemeldeten Menschen.
+const MAIL = "redenradar.emails", MAILTHEMEN = "redenradar.emailthemen";
+const lokal = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const merke = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const mailZiel = () => /^[\w-]+\/[\w.-]+$/.test(lokal(MAIL)) ? lokal(MAIL) : "";
+async function emailSeite(konto, repo) {
+  if (konto && repo && /^[\w-]+\/[\w.-]+$/.test(`${konto}/${repo}`)) { merke(MAIL, `${konto}/${repo}`); history.replaceState(null, "", "#emails"); }
+  const ziel = mailZiel(), zurueck = `<a class="zurueck" href="#start">‹ Abgeordnete</a>`;
+  if (!ziel) { inhalt.innerHTML = `${zurueck}${kopf("E-Mails", "Benachrichtigungen sind in diesem Browser nicht eingerichtet.")}`; return; }
+  const [alle, liste, t] = await Promise.all([j("abgeordnete"), j("abstimmungsliste"), j("themen")]);
+  if (!location.hash.startsWith("#emails")) return;
+  const themen = [...new Set([...t[""].map(x => x.thema), ...liste.abstimmungen.map(a => a.thema)])].filter(Boolean);
+  const da = pins().map(id => alle.find(m => m.id === id)).filter(m => m && /^\d+$/.test(m.id));
+  const wahl = new Set(lokal(MAILTHEMEN).split("|").filter(x => themen.includes(x)));
+  inhalt.innerHTML = `${zurueck}${kopf("E-Mails", "Sie bekommen eine E-Mail, wenn angepinnte Abgeordnete zu Ihren Themen reden oder namentlich abstimmen.")}
+    <h2 class="kopfzeile">Abgeordnete</h2>
+    <ul class="gruppe">${da.map(m => mdbZeile(m)).join("") || `<li><p class="leer">Noch niemand angepinnt. Öffnen Sie ein Profil und tippen Sie auf „Anpinnen“.</p></li>`}</ul>
+    <h2 class="kopfzeile">Themen</h2>
+    <div class="chips umbruch" role="group" aria-label="Themen">${themen.map(x => `<button type="button" aria-pressed="${wahl.has(x)}" data-m="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+    <p class="fussnote" id="mail-themen"></p>
+    <a class="knopf" id="mail-senden" target="_blank" rel="noopener noreferrer"></a>
+    <p class="fussnote">Es öffnet sich ein ausgefülltes Formular bei GitHub. Schicken Sie es dort mit „Create“ ab. Kurz danach kommt eine Bestätigung mit Beispielen per E-Mail. Jede neue Auswahl ersetzt die vorherige.</p>`;
+  const zeige = () => {
+    $("#mail-themen").textContent = wahl.size ? "Reden, denen kein Thema zugeordnet ist, werden dann nicht gemeldet." : "Kein Thema ausgewählt: Sie werden zu allen Themen benachrichtigt.";
+    const auswahl = JSON.stringify({abgeordnete: da.map(m => m.id), themen: [...wahl]});
+    const a = $("#mail-senden");
+    a.textContent = da.length ? "Auswahl bei GitHub speichern" : "Alle E-Mails abbestellen";
+    a.href = `https://github.com/${ziel}/issues/new?title=Merkliste&body=${encodeURIComponent("Auswahl aus dem Redenradar. Bitte unverändert abschicken.\n\n```json\n" + auswahl + "\n```\n")}`;
+  };
+  inhalt.querySelectorAll("[data-m]").forEach(b => b.addEventListener("click", () => {
+    const x = b.dataset.m, an = !wahl.has(x);
+    an ? wahl.add(x) : wahl.delete(x);
+    b.setAttribute("aria-pressed", an); merke(MAILTHEMEN, [...wahl].join("|")); zeige();
+  }));
+  zeige();
 }
 
 function start() {
@@ -522,6 +561,7 @@ function route() {
   document.querySelectorAll(`[data-nav=${nav}]`).forEach(a => a.setAttribute("aria-current", "page"));
   document.title = "Redenradar";
   if (teil === "mdb" && id) profil(id, sub);
+  else if (teil === "emails") emailSeite(id, sub).catch(e => inhalt.innerHTML = fehler(e));
   else if (teil === "frage") frageSeite();
   else if (nav === "vergleich") vergleichSeite(id, sub);
   else { const {q, suche} = start(); letztePlz = teil === "plz" && /^\d{5}$/.test(id || "") ? id : ""; q.value = letztePlz; suche(); }

@@ -202,3 +202,7 @@ details.mehr{margin-top:4px}
 /* Anpinnen */
 .pin{all:unset;cursor:pointer;color:var(--tint);font-size:15px;min-height:44px;display:inline-flex;align-items:center;margin-top:-10px}
 @media (max-width:430px){.zahlen div{padding:14px 12px}.zahlen b{font-size:19px}}
+
+/* E-Mails */
+.chips.umbruch{flex-wrap:wrap;overflow:visible}
+a.knopf{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:18px}
