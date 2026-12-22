@@ -70,7 +70,7 @@ Was automatisch zugeordnet wird und danebenliegen kann:
 - **Teilnahme:** Gezählt werden nur Abstimmungen während der Zeit im Bundestag. Gründe für fehlende Stimmen stehen nicht in den Daten, außer beim Mutterschutz.
 - **Voten** über Name und Fraktion, weil Bundestag und abgeordnetenwatch.de keine gemeinsame Kennung haben.
 
-Nicht enthalten sind Zwischenrufe, Zwischenfragen, Worte des Präsidiums und Reden von Regierungsmitgliedern ohne Mandat. Quellen sind `dserver.bundestag.de`, die MdB-Stammdaten des Bundestages und abgeordnetenwatch.de (CC0). Die Postleitzahlen stammen aus [OpenWahlkreisMap](https://github.com/maximilion-ai/OpenWahlkreisMap) (MIT) und [yetzt/postleitzahlen](https://github.com/yetzt/postleitzahlen), © OpenStreetMap-Mitwirkende (ODbL).
+Nicht enthalten sind Zwischenrufe, Zwischenfragen, Worte des Präsidiums und Reden von Regierungsmitgliedern ohne Mandat. Quellen sind `dserver.bundestag.de`, die MdB-Stammdaten des Bundestages und abgeordnetenwatch.de (CC0). Die Postleitzahlen stammen aus [OpenWahlkreisMap](https://github.com/maximilion-ai/OpenWahlkreisMap) (MIT) und [yetzt/postleitzahlen](https://github.com/yetzt/postleitzahlen), © OpenStreetMap-Mitwirkende (ODbL). Die Karte (`docs/data/karte.json`, erzeugt mit `werkzeug/karte.mjs`) beruht auf den Wahlkreisgrenzen der Bundeswahlleiterin: © Die Bundeswahlleiterin, Statistisches Bundesamt, Wiesbaden 2024, Grundlage der Geoinformationen © Geobasis-DE / BKG 2024 ([dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)), Grenzen vereinfacht.
 
 ## Befehle
 

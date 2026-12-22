@@ -206,3 +206,31 @@ details.mehr{margin-top:4px}
 /* E-Mails */
 .chips.umbruch{flex-wrap:wrap;overflow:visible}
 a.knopf{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:18px}
+
+/* Karte der Wahlkreise */
+.felder.orte{margin:14px 0 12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.felder.orte select{grid-column:auto}
+.wkr-karte{position:relative;padding:8px}
+.wkr-karte svg{display:block;width:100%;height:min(62vh,560px);touch-action:manipulation}
+.wk{stroke:var(--karte);stroke-width:.6;vector-effect:non-scaling-stroke;fill-opacity:.72;cursor:pointer}
+.wk.fern{fill-opacity:.16}
+.wk.an{fill-opacity:1}
+@media(hover:hover){.wk:hover{fill-opacity:1}.wk.fern:hover{fill-opacity:.35}}
+.grenze,.wahl{fill:none;pointer-events:none;vector-effect:non-scaling-stroke;stroke:var(--label);stroke-width:1}
+.wahl{stroke:var(--tint);stroke-width:3}
+.knopf-klein{position:absolute;top:10px;left:10px;display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;background:var(--bg);font-size:15px;font-weight:500}
+.legende{display:flex;flex-wrap:wrap;gap:4px 14px}
+
+/* Themen nach Fraktion */
+summary.balkenzeile{list-style:none}
+summary.balkenzeile::-webkit-details-marker{display:none}
+.thema summary.balkenzeile{grid-template-columns:minmax(0,1fr) auto auto}
+.thema .chevron{transition:transform .15s}
+.thema[open] .chevron{transform:rotate(90deg)}
+.parteien{padding:4px 16px 8px 28px}
+.partei{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:7px 0;font-size:15px}
+.partei b{font-variant-numeric:tabular-nums;font-weight:600}
+.partei i{grid-column:1/-1;height:5px;min-width:2px;border-radius:3px}
+.partei small{grid-column:1/-1;color:var(--label2);font-size:13px}
+.parteien .textknopf{font-size:15px;min-height:44px;display:inline-flex;align-items:center}
+#treffer,#vergleich-inhalt{scroll-margin-top:calc(60px + env(safe-area-inset-top))}

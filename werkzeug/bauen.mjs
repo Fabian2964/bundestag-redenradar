@@ -270,8 +270,9 @@ const quartal = d => `${d.slice(0, 4)} Q${Math.ceil(+d.slice(5, 7) / 3)}`;
 const perioden = [...new Set(gueltig.map(r => quartal(r.datum)))].sort(), summe = {};
 const fraktionVon = r => mdb.get(r.redner_id).fraktion;
 for (const r of gueltig) { const k = `${fraktionVon(r)}|${quartal(r.datum)}`; summe[k] = (summe[k] || 0) + r.woerter; }
-const themenListe = Object.keys(THEMEN).map(thema => ({thema, reden: gueltig.filter(r => r.themen.includes(thema)).length}));
-await schreib("themen", {"": themenListe, DE: themenListe, ohne: gueltig.filter(r => !r.themen.length).length});
+const jeFraktion = liste => { const n = {}; for (const r of liste) n[fraktionVon(r)] = (n[fraktionVon(r)] || 0) + 1; return n; };
+const themenListe = Object.keys(THEMEN).map(thema => { const l = gueltig.filter(r => r.themen.includes(thema)); return {thema, reden: l.length, fraktionen: jeFraktion(l)}; });
+await schreib("themen", {"": themenListe, DE: themenListe, ohne: gueltig.filter(r => !r.themen.length).length, fraktionen: jeFraktion(gueltig)});
 await schreib("trends", {DE: Object.fromEntries(Object.keys(THEMEN).map(thema => {
   const w = {};
   for (const r of gueltig) if (r.themen.includes(thema)) { const k = `${fraktionVon(r)}|${quartal(r.datum)}`; w[k] = (w[k] || 0) + r.woerter; }

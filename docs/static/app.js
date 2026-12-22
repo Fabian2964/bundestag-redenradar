@@ -127,7 +127,7 @@ const BUNDESLAENDER = [[11,"SH","Schleswig-Holstein"],[17,"MV","Mecklenburg-Vorp
   [165,"SN","Sachsen"],[187,"HE","Hessen"],[195,"TH","Thüringen"],[210,"RP","Rheinland-Pfalz"],[257,"BY","Bayern"],
   [295,"BW","Baden-Württemberg"],[299,"SL","Saarland"]];
 const bundeslandVon = nr => BUNDESLAENDER.find(([bis]) => nr <= bis) || [];
-let letztePlz = "";
+let letztePlz = "", letzterWkr = ""; // für den Rückweg vom Profil
 const BEISPIEL_PLZ = ["60311", "80807", "10117", "04420"];
 const mdbName = m => [m.titel, m.vorname, m.nachname].filter(Boolean).join(" ");
 const mdbZeile = (m, neben) => `<li><a class="zeile" href="#mdb/${esc(m.id)}">
@@ -141,14 +141,18 @@ async function bundestagAlle() {
 }
 
 async function plzErgebnis(plz) {
-  const [tabelle, namen, alle] = await Promise.all([j("plz"), j("wahlkreise"), bundestagAlle()]);
+  const tabelle = await j("plz");
   const eintrag = tabelle[plz];
   if (eintrag == null) return `<p class="hinweis">Zur Postleitzahl ${esc(plz)} haben wir keinen Wahlkreis gefunden. Stimmt die Zahl?</p>`;
   const nrs = [].concat(eintrag);
-  const [, kuerzel, land] = bundeslandVon(nrs[0]);
-  let h = nrs.length > 1
+  return (nrs.length > 1
     ? `<p class="hinweis">Die Postleitzahl ${esc(plz)} reicht über ${nrs.length} Wahlkreise. Welcher für Sie gilt, hängt von der Straße ab. Der erste ist der wahrscheinlichste.</p>`
-    : "";
+    : "") + await wahlkreisErgebnis(nrs);
+}
+
+async function wahlkreisErgebnis(nrs) {
+  const [namen, alle] = await Promise.all([j("wahlkreise"), bundestagAlle()]), [, kuerzel, land] = bundeslandVon(nrs[0]);
+  let h = "";
   for (const nr of nrs) {
     const direkt = alle.filter(m => +m.wkr_nummer === nr);
     h += `<h2 class="kopfzeile">Bundestag · Wahlkreis ${nr} · ${esc(namen[nr] || "")}</h2>
@@ -265,9 +269,11 @@ async function emailSeite(konto, repo) {
   zeige();
 }
 
+const ORT_WAHL = karte => `<div class="segment voll"><a href="#start"${karte ? "" : ` aria-current="page"`}>Suche</a><a href="#karte"${karte ? ` aria-current="page"` : ""}>Karte</a></div>`;
 function start() {
   const chips = [["DE", "Bundestag"], ...STAND.laender.filter(l => l.land !== "DE").map(l => [l.land, kurzname(l.land)]), ["", "Alle"]];
-  inhalt.innerHTML = `${kopf("Abgeordnete", "Wer vertritt Sie im Bundestag? Geben Sie Ihre Postleitzahl oder einen Namen ein.")}
+  inhalt.innerHTML = `${kopf("Abgeordnete", "Wer vertritt Sie im Bundestag? Geben Sie Ihre Postleitzahl oder einen Namen ein, oder wählen Sie Ihr Gebiet auf der Karte.")}
+    ${ORT_WAHL(false)}
     <form class="suchfeld" role="search" onsubmit="return false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       <input type="search" id="q-mdb" placeholder="Postleitzahl oder Name" aria-label="Postleitzahl oder Name" autocomplete="off" enterkeyhint="search">
@@ -311,6 +317,59 @@ function start() {
   return {q, suche};
 }
 
+// ---------- Karte der Wahlkreise ----------
+// Erst das Bundesland, dann der Wahlkreis. Ist eine Fläche zum Antippen zu klein, vergrößert der erste Tipp nur den Ausschnitt.
+async function karteSeite(land, nr) {
+  inhalt.innerHTML = laden();
+  let k, namen, alle;
+  try { [k, namen, alle] = await Promise.all([j("karte"), j("wahlkreise"), bundestagAlle()]); } catch (e) { inhalt.innerHTML = fehler(e); return; }
+  if (!/^#(karte|wahlkreis)/.test(location.hash)) return;
+  if (nr) land = bundeslandVon(nr)[1];
+  const direkt = new Map(alle.filter(m => m.wkr_nummer).map(m => [+m.wkr_nummer, m]));
+  const inLand = Object.keys(k.wahlkreise).map(Number).filter(n => bundeslandVon(n)[1] === land), landname = (BUNDESLAENDER.find(b => b[1] === land) || [])[2];
+  const vertreten = ["CDU/CSU", "SPD", "Grüne", "Linke", "AfD", "fraktionslos"].filter(f => [...direkt.values()].some(m => m.fraktion === f));
+  inhalt.innerHTML = `${kopf("Abgeordnete", "Wer vertritt Sie im Bundestag? Tippen Sie auf der Karte auf Ihr Bundesland und dann auf Ihren Wahlkreis.")}
+    ${ORT_WAHL(true)}
+    <div class="felder orte">
+      <select id="k-land" aria-label="Bundesland"><option value="">Bundesland</option>${[...BUNDESLAENDER].sort((a, b) => a[2].localeCompare(b[2], "de")).map(([, x, n]) => `<option value="${x}"${x === land ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      <select id="k-wkr" aria-label="Wahlkreis"${land ? "" : " disabled"}><option value="">Wahlkreis</option>${inLand.sort((a, b) => namen[a].localeCompare(namen[b], "de")).map(n => `<option value="${n}"${n === nr ? " selected" : ""}>${esc(namen[n])}</option>`).join("")}</select>
+    </div>
+    <div class="karte wkr-karte">
+      <svg id="wkr" role="img" aria-label="${landname ? `Karte der Wahlkreise in ${esc(landname)}` : "Karte der Bundestagswahlkreise"}. Dieselbe Auswahl bieten die beiden Listen darüber.">
+        ${Object.entries(k.wahlkreise).map(([n, d]) => { const m = direkt.get(+n), l = bundeslandVon(+n)[1];
+          return `<path d="${d}" data-w="${n}" class="wk${land && l !== land ? " fern" : ""}${+n === nr ? " an" : ""}" style="fill:${m ? farbe(m.fraktion, m.familie) : "var(--label3)"}"><title>${esc(land ? namen[n] : bundeslandVon(+n)[2])}</title></path>`; }).join("")}
+        ${Object.values(k.laender).map(d => `<path d="${d}" class="grenze"/>`).join("")}
+        ${nr ? `<path d="${k.wahlkreise[nr]}" class="wahl"/>` : ""}</svg>
+      ${land ? `<a class="knopf-klein" href="#karte">Ganz Deutschland</a>` : ""}
+    </div>
+    <p class="fussnote legende">${vertreten.map(f => `<span>${punkt(f)}${esc(f)}</span>`).join("")}${direkt.size < 299 ? `<span><span class="punkt" style="background:var(--label3)"></span>niemand direkt gewählt</span>` : ""}</p>
+    <p class="fussnote">Farbe: heutige Fraktion der direkt gewählten Person. Weitere Abgeordnete kommen über die Landeslisten in den Bundestag.</p>
+    <div id="treffer" aria-live="polite"></div>`;
+  $("#k-land").addEventListener("change", e => location.hash = e.target.value ? `karte/${e.target.value}` : "karte");
+  $("#k-wkr").addEventListener("change", e => location.hash = e.target.value ? `wahlkreis/${e.target.value}` : `karte/${land}`);
+  const svg = $("#wkr"), flaechen = [...svg.querySelectorAll(".wk")];
+  const kasten = l => { const b = l.map(p => p.getBBox()), x = Math.min(...b.map(r => r.x)), y = Math.min(...b.map(r => r.y));
+    return {x, y, w: Math.max(...b.map(r => r.x + r.width)) - x, h: Math.max(...b.map(r => r.y + r.height)) - y}; };
+  const zeige = ({x, y, w, h}) => { const r = .04 * Math.max(w, h); svg.setAttribute("viewBox", [x - r, y - r, w + 2 * r, h + 2 * r].map(Math.round).join(" ")); };
+  zeige(land ? kasten(flaechen.filter(p => bundeslandVon(+p.dataset.w)[1] === land)) : {x: 0, y: 0, w: k.breite, h: k.hoehe});
+  const winzig = p => { const r = p.getBoundingClientRect(); return Math.min(r.width, r.height) < 26; };
+  const naeher = p => { const b = kasten([p]), s = 5 * Math.max(b.w, b.h); zeige({x: b.x + b.w / 2 - s / 2, y: b.y + b.h / 2 - s / 2, w: s, h: s}); };
+  if (nr) { const p = flaechen.find(p => +p.dataset.w === nr); if (winzig(p)) naeher(p); }
+  svg.addEventListener("click", e => {
+    const p = e.target.closest(".wk"); if (!p) return;
+    const n = +p.dataset.w, l = bundeslandVon(n)[1];
+    if (l !== land) location.hash = `karte/${l}`;
+    else if (winzig(p)) naeher(p);
+    else location.hash = `wahlkreis/${n}`;
+  });
+  if (nr) {
+    const h = await wahlkreisErgebnis([nr]).catch(fehler);
+    if (location.hash !== `#wahlkreis/${nr}`) return;
+    $("#treffer").innerHTML = h;
+    $("#treffer").scrollIntoView();
+  }
+}
+
 async function profil(id, reiter = "reden") {
   inhalt.innerHTML = laden();
   let p;
@@ -320,7 +379,7 @@ async function profil(id, reiter = "reden") {
   document.title = `${name} – Redenradar`;
   const ort = a.wkr_name ? (p.land === "DE" ? `Wahlkreis ${esc(a.wkr_name)}` : esc(a.wkr_name)) : (a.wkr_land ? `Landesliste ${esc((BUNDESLAENDER.find(b => b[1] === a.wkr_land) || [])[2] || a.wkr_land)}` : "");
   const partei = p.land === "EU" && p.partei ? ` (${esc(p.partei)})` : "";
-  inhalt.innerHTML = `<a class="zurueck" href="${letztePlz ? `#plz/${letztePlz}` : "#start"}">‹ Abgeordnete</a>
+  inhalt.innerHTML = `<a class="zurueck" href="${letztePlz ? `#plz/${letztePlz}` : letzterWkr ? `#wahlkreis/${letzterWkr}` : "#start"}">‹ Abgeordnete</a>
     ${kopf(name, `${punkt(a.fraktion, a.familie)}${esc(fname(a.fraktion, p.land) || p.partei)}${partei} · ${esc(p.parlament)}${ort ? ` · ${ort}` : ""}${p.ende ? ` · ausgeschieden am ${esc(datum(p.ende))}` : ""}`)}
     ${p.familie_name ? `<p class="fussnote" style="margin:-10px 0 14px">Europäische Parteienfamilie: ${esc(p.familie_name)}</p>` : ""}
     <button type="button" class="pin" id="pin" aria-pressed="${pins().includes(id)}"></button>
@@ -376,6 +435,13 @@ async function europaKarte(p, thema) {
 // Balkenliste: Reden je Thema. Ein Klick auf ein Thema löst data-t aus.
 const themenBalken = (themen, gewaehlt) => { const max = Math.max(1, ...themen.map(t => t.reden));
   return `<ul class="gruppe balkenliste">${themen.map(t => `<li><button type="button" class="balkenzeile" data-t="${esc(t.thema)}" aria-pressed="${t.thema === gewaehlt}"><span>${esc(t.thema)}</span><b>${zahl(t.reden)}</b><i style="width:${(100 * t.reden / max).toFixed(1)}%"></i></button></li>`).join("")}</ul>`; };
+
+// Dieselbe Liste, aufklappbar: wie viele der Reden von welcher Fraktion kamen
+const themenParteien = (themen, gesamt) => { const max = Math.max(1, ...themen.map(t => t.reden));
+  return `<ul class="gruppe balkenliste">${themen.map(t => { const f = Object.entries(t.fraktionen || {}).sort((a, b) => b[1] - a[1]), m = Math.max(1, ...f.map(x => x[1]));
+    return `<li><details class="thema"><summary class="balkenzeile"><span>${esc(t.thema)}</span><b>${zahl(t.reden)}</b>${CHEVRON}<i style="width:${(100 * t.reden / max).toFixed(1)}%"></i></summary>
+      <div class="parteien">${f.map(([p, n]) => `<div class="partei"><span>${punkt(p)}${esc(p)}</span><b>${zahl(n)}</b><i style="width:${(100 * n / m).toFixed(1)}%;background:${farbe(p)}"></i>${gesamt?.[p] ? `<small>${(100 * n / gesamt[p]).toLocaleString("de-DE", {maximumFractionDigits: 1})} % aller Reden der ${p === "fraktionslos" ? "Fraktionslosen" : "Fraktion"}</small>` : ""}</div>`).join("")}
+        <button type="button" class="textknopf" data-t="${esc(t.thema)}">Redezeit im Verlauf ansehen</button></div></details></li>`; }).join("")}</ul>`; };
 
 async function redenListe(id, themen, thema, p) {
   const ziel = $("#reiter-inhalt");
@@ -516,14 +582,15 @@ function linien(svg, perioden, reihen, aria) {
 }
 
 async function vergleichSeite(gewaehlt, ansicht) {
+  const zumVerlauf = !!gewaehlt;
   ansicht = ansicht || "DE";
   inhalt.innerHTML = laden();
-  const liste = (await api("/api/themen")).filter(t => t.reden > 0).sort((a, b) => b.reden - a.reden), ohne = (await j("themen")).ohne;
+  const liste = (await api("/api/themen")).filter(t => t.reden > 0).sort((a, b) => b.reden - a.reden), {ohne, fraktionen} = await j("themen");
   gewaehlt = gewaehlt || liste.slice().sort((a, b) => b.reden - a.reden)[0]?.thema;
   const ansichten = [["DE", "Bundestag"], ...(STAND.laender.length > 1 ? [["europa", "Europa im Vergleich"]] : [])];
   inhalt.innerHTML = `${kopf("Themen", ansicht === "DE" ? "Worüber redet der Bundestag, und wie viel Redezeit widmen die Fraktionen einem Thema?" : "Zum Vergleich: Wie viel Redezeit widmen Parlamente und Parteien in Europa demselben Thema?")}
-    <h2 class="kopfzeile">So viele Reden gab es je Thema</h2>${themenBalken(liste, gewaehlt)}
-    <p class="fussnote">Antippen zeigt darunter, wie viel Redezeit die Fraktionen dem Thema widmen. Eine Rede kann zu mehreren Themen zählen. Bei ${zahl(ohne)} von ${zahl(STAND.reden)} Reden passt keines der Themen eindeutig, oft sind das kurze Fragen und Antworten.</p>
+    <h2 class="kopfzeile">So viele Reden gab es je Thema</h2>${themenParteien(liste, fraktionen)}
+    <p class="fussnote">Antippen zeigt, wie viele der Reden von welcher Fraktion kamen. Gezählt wird nach heutiger Fraktion, Regierungsmitglieder mit Mandat zählen mit. Größere Fraktionen haben mehr Redezeit, deshalb steht der Anteil an den eigenen Reden dabei. Eine Rede kann zu mehreren Themen zählen. Bei ${zahl(ohne)} von ${zahl(STAND.reden)} Reden passt keines der Themen eindeutig, oft sind das kurze Fragen und Antworten.</p>
     <div class="segment voll" role="tablist" style="margin-top:4px"${ansichten.length < 2 ? " hidden" : ""}>${ansichten.map(([k, n]) => `<button role="tab" data-a="${k}" aria-selected="${k === ansicht || (k === "europa" && ansicht !== "DE")}">${esc(n)}</button>`).join("")}</div>
     <div id="vergleich-inhalt"></div>`;
   inhalt.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => location.hash = `vergleich/${encodeURIComponent(b.dataset.t)}/${ansicht}`));
@@ -550,6 +617,7 @@ async function vergleichSeite(gewaehlt, ansicht) {
       <p class="fussnote">Anteil der gesprochenen Wörter in Reden zu diesem Thema, je Quartal. Die Themen ordnet ein Programm nach Stichworten zu, eine Rede kann zu mehreren Themen zählen. Reden von Regierungsmitgliedern mit Mandat zählen zu ihrer Fraktion.${ansicht !== "DE" ? ` <a href="#vergleich/${encodeURIComponent(gewaehlt)}/europa">Zurück zum Europa-Vergleich</a>` : ""}</p>`;
     linien($("#kurve"), d.perioden, d.reihen.map(r => ({name: (r.fraktion = fname(r.fraktion, ansicht), r.fraktion).length > 16 ? r.fraktion.slice(0, 15) + "…" : r.fraktion, farbe: farbe(r.fraktion, r.familie), werte: r.werte})),
       `Anteil der Redezeit zum Thema ${gewaehlt} je Fraktion im ${parlament(ansicht)}`);
+    if (zumVerlauf) ziel.scrollIntoView();
   }
 }
 
@@ -561,10 +629,11 @@ function route() {
   document.querySelectorAll(`[data-nav=${nav}]`).forEach(a => a.setAttribute("aria-current", "page"));
   document.title = "Redenradar";
   if (teil === "mdb" && id) profil(id, sub);
+  else if (teil === "karte" || (teil === "wahlkreis" && +id >= 1 && +id <= 299)) { letztePlz = ""; letzterWkr = teil === "wahlkreis" ? String(+id) : ""; karteSeite(teil === "karte" && BUNDESLAENDER.some(b => b[1] === id) ? id : "", teil === "wahlkreis" ? +id : 0); }
   else if (teil === "emails") emailSeite(id, sub).catch(e => inhalt.innerHTML = fehler(e));
   else if (teil === "frage") frageSeite();
   else if (nav === "vergleich") vergleichSeite(id, sub);
-  else { const {q, suche} = start(); letztePlz = teil === "plz" && /^\d{5}$/.test(id || "") ? id : ""; q.value = letztePlz; suche(); }
+  else { letzterWkr = ""; const {q, suche} = start(); letztePlz = teil === "plz" && /^\d{5}$/.test(id || "") ? id : ""; q.value = letztePlz; suche(); }
   window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
