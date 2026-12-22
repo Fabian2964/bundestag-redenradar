@@ -60,6 +60,8 @@ Danach `docs/data` und `docs/vektoren` committen und pushen. Der Befehl `exporti
 
 **Suche nach Bedeutung:** Das Sprachmodell `multilingual-e5-small` (MIT, in der ONNX-Fassung von Xenova) läuft im Browser der Besucher, die Frage verlässt das Gerät nicht. Sein Wortschatz ist auf die 27.689 Wortteile gekürzt, die für die Reden gebraucht werden. Dadurch sinkt es von 118 auf 33 MB, die Vektoren bleiben gleich. Zum Rechnen dienen ONNX Runtime Web (Microsoft, MIT) und tokenizers.js (Hugging Face, Apache 2.0).
 
+**Zusammenfassungen:** `werkzeug/zusammenfassen.mjs` fasst Reden ab 150 Wörtern mit Claude Haiku in zwei bis vier Stichpunkten zusammen (`docs/data/kurz`). Der Schlüssel liegt nur in der GitHub-Umgebung `github-pages`. Antworten mit Zahlen, die nicht in der Rede stehen, werden verworfen und einmal neu angefragt. Andere Fehler sind möglich, deshalb steht der Hinweis auf die KI dabei. Von Hand startet der Ablauf unter Actions, „Reden zusammenfassen“; `probe` schreibt nur einen Bericht mit 20 Beispielen.
+
 **Benachrichtigungen:** `werkzeug/benachrichtigen.mjs` stellt neue Reden und Abstimmungen gemerkter Abgeordneter zusammen. Das Skript verschickt nichts, und die Merkliste gehört in ein privates Repository. Dort legt ein täglicher Ablauf bei Neuigkeiten ein Issue an, und GitHub schickt dazu eine E-Mail. `#emails/<Konto>/<Repository>` schaltet auf der Seite je Browser die Auswahl der Abgeordneten und Themen frei. Sie öffnet ein ausgefülltes Issue, das `werkzeug/merkliste.mjs` im privaten Repository übernimmt.
 
 Was automatisch zugeordnet wird und danebenliegen kann:

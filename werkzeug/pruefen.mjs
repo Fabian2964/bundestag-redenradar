@@ -16,6 +16,8 @@ muss(new Set(wkr).size === wkr.length, "Ein Wahlkreis hat zwei direkt Gewählte"
 muss(liste.abstimmungen.every(a => Object.values(a.gesamt).reduce((x, y) => x + y, 0) >= 600), "Bei einer Abstimmung fehlen Stimmen");
 muss(info.anzahl.length === reden.length && info.anzahl.reduce((x, y) => x + y, 0) === info.stellen, "Vektoren passen nicht zu den Reden");
 muss((await readdir(new URL("data/profil/", DOCS))).length === mdb.length, "Profile fehlen");
+const kurzAlt = execFileSync("git", ["ls-tree", "--name-only", "HEAD:docs/data"], {cwd: new URL("..", import.meta.url), encoding: "utf8"}).split("\n").includes("kurz") ? execFileSync("git", ["ls-tree", "--name-only", "HEAD:docs/data/kurz"], {cwd: new URL("..", import.meta.url), encoding: "utf8"}).trim().split("\n").length : 0;
+muss((await readdir(new URL("data/kurz/", DOCS)).catch(() => [])).length >= kurzAlt, "Zusammenfassungen fehlen");
 console.log(`Reden ${alt.reden} → ${neu.reden}, Sitzungen ${alt.sitzungen} → ${neu.sitzungen}, Abstimmungen ${alt.abstimmungen} → ${neu.abstimmungen}, Abgeordnete ${aktiv.length}`);
 const offen = liste.abstimmungen.filter(a => !a.richtung);
 if (offen.length) console.log(`Noch nicht eingeordnet (werkzeug/einordnung.mjs):\n${offen.map(a => `  ${a.id} ${a.titel}`).join("\n")}`);

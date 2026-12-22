@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>Redenradar</title>
 <meta name="description" content="Postleitzahl eingeben und sehen, wer Sie im Bundestag vertritt: Reden im Wortlaut, namentliche Abstimmungen und Themen der Fraktionen.">
@@ -21,18 +21,21 @@
     </nav>
   </div>
 </header>
-<div class="w" id="demo-hinweis" hidden></div>
+
 <main class="w" id="inhalt" tabindex="-1"></main>
 <footer class="fuss"><div class="w">
   <p id="stand"></p>
-  <p>Quellen: Plenarprotokolle des Deutschen Bundestages (21. Wahlperiode), Mandate und namentliche Abstimmungen von <a href="https://www.abgeordnetenwatch.de/" target="_blank" rel="noopener">abgeordnetenwatch.de</a> (CC0). Gezeigt werden Reden von Mitgliedern des Bundestages, ohne Zwischenrufe, Zwischenfragen und Reden von Regierungsmitgliedern ohne Mandat. Maßgeblich ist das amtliche Protokoll.</p>
+  <p>Privates Projekt, kein offizielles Angebot des Bundestages. Themen, passende Redestellen und Zusammenfassungen entstehen automatisch und können danebenliegen. Maßgeblich ist das amtliche Protokoll.</p>
+  <p>Daten: Deutscher Bundestag, abgeordnetenwatch.de, © OpenStreetMap-Mitwirkende, © Die Bundeswahlleiterin, Geobasis-DE / BKG.</p>
+  <details class="mehr info"><summary>Quellen und Lizenzen</summary>
+  <p>Quellen: Plenarprotokolle des Deutschen Bundestages (21. Wahlperiode), Mandate und namentliche Abstimmungen von <a href="https://www.abgeordnetenwatch.de/" target="_blank" rel="noopener">abgeordnetenwatch.de</a> (CC0). Gezeigt werden Reden von Mitgliedern des Bundestages, ohne Zwischenrufe, Zwischenfragen und Reden von Regierungsmitgliedern ohne Mandat. Die Zusammenfassungen schreibt das KI-Modell Claude Haiku von Anthropic, für Reden ab 150 Wörtern.</p>
   <p>Postleitzahl zu Wahlkreis: <a href="https://github.com/maximilion-ai/OpenWahlkreisMap" target="_blank" rel="noopener">OpenWahlkreisMap</a> (MIT) auf Basis der Wahlkreiseinteilung 2025 der Bundeswahlleiterin und der Postleitzahlgebiete aus <a href="https://github.com/yetzt/postleitzahlen" target="_blank" rel="noopener">yetzt/postleitzahlen</a>, © OpenStreetMap-Mitwirkende (ODbL). Postleitzahlen und Wahlkreise decken sich nicht immer; im Zweifel entscheidet die Wohnadresse.</p>
   <p>Wahlkreiskarte: © Die Bundeswahlleiterin, Statistisches Bundesamt, Wiesbaden 2024, Grundlage der Geoinformationen © Geobasis-DE / BKG 2024 (<a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">Datenlizenz Deutschland Namensnennung 2.0</a>), Grenzen vereinfacht.</p>
-  <p>Privates Projekt, Prototyp. Kein offizielles Angebot des Bundestages.</p>
+  </details>
 </div></footer>
 <nav class="tabbar" aria-label="Bereiche">
   <a href="#start" data-nav="start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Abgeordnete</a>
-  <a href="#frage" data-nav="frage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Suche</a>
+  <a href="#frage" data-nav="frage"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5l-4.8-4.8"/></svg>Suche</a>
   <a href="#vergleich" data-nav="vergleich"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Themen</a>
 </nav>
 <script>window.REDENRADAR_STATISCH = true;</script>

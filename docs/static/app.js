@@ -82,7 +82,7 @@ async function stichwortSuche(f) {
     if (!beste?.n) continue;
     gesehen.add(redner);
     const m = person.get(redner);
-    belege.push({zitat: beste.t, rede_id: id, redner_id: redner, name: mdbName(m), fraktion: m.fraktion, familie: m.familie, land: "DE", datum, link: `https://dserver.bundestag.de/btp/21/${sitzung}.pdf`});
+    belege.push({zitat: beste.t, staemme, rede_id: id, redner_id: redner, name: mdbName(m), fraktion: m.fraktion, familie: m.familie, land: "DE", datum, link: `https://dserver.bundestag.de/btp/21/${sitzung}.pdf`});
   }
   return {antwort: null, belege, hinweis: treffer.length ? `${treffer.length === 1 ? "Eine Rede enthält" : `${zahl(treffer.length)} Reden enthalten`} mindestens eines Ihrer Stichworte. Gezeigt werden die passendsten Stellen${f.mdb ? "" : ", je Person eine"}.` : ""};
 }
@@ -111,12 +111,30 @@ async function bedeutungsSuche(f, fortschritt) {
 
 // Stichpunkte zu einer Rede, soweit es welche gibt
 const kurzVon = person => j(`kurz/${person}`).catch(() => ({}));
-const kurzHtml = (punkte, name) => punkte?.length ? `<div class="kurz"><b>${name ? `Die Rede von ${esc(name)}` : "Die Rede"} in Kürze</b><ul>${punkte.map(p => `<li>${esc(p)}</li>`).join("")}</ul><small>Von einer KI zusammengefasst, kann Fehler enthalten. Maßgeblich ist das Protokoll.</small></div>` : "";
+const KI_HINWEIS = "Von einer KI zusammengefasst, kann Fehler enthalten. Maßgeblich ist das Protokoll.";
+const kurzHtml = (punkte, mitHinweis) => punkte?.length ? `<div class="kurz"><div class="kurz-kopf"><b>Die Rede in Kürze</b><small>KI-Zusammenfassung</small></div><ul>${punkte.map(p => `<li>${esc(p)}</li>`).join("")}</ul>${mitHinweis ? `<small>${KI_HINWEIS}</small>` : ""}</div>` : "";
 const mitKurz = async r => { await Promise.all(r.belege.map(async b => { b.kurz = (await kurzVon(b.redner_id))[b.rede_id]; })); return r; };
 
 const laden = () => `<p class="laden">Wird geladen …</p>`;
 const fehler = e => `<p class="hinweis">Das hat nicht geklappt: ${esc(e.message)}</p>`;
 const kopf = (titel, unter) => `<h1 class="titel">${esc(titel)}</h1>${unter ? `<p class="untertitel">${unter}</p>` : ""}`;
+
+// Erläuterungen, die nicht jeder braucht: ein Satz bleibt sichtbar, der Rest klappt auf
+const mehrInfo = (titel, text) => `<details class="mehr info"><summary>${titel}</summary><p>${text}</p></details>`;
+const anzahlReden = n => `${zahl(n)} ${n === 1 ? "Rede" : "Reden"}`;
+
+// Lange Redestellen beginnen beim ersten Satz mit einem Suchwort, der Rest klappt auf. Suchwörter sind markiert.
+const markiere = (t, staemme) => staemme?.length ? t.split(/([a-zäöüß\d]{4,})/i).map(w => /^[a-zäöüß\d]{4,}$/i.test(w) && staemme.includes(suchstamm(w)) ? `<mark>${esc(w)}</mark>` : esc(w)).join("") : esc(t);
+function redestelle(b) {
+  const saetze = b.zitat.replace(/([a-zäöüß]{3}[.!?])\s+/gi, "$1\n").split("\n"), ganz = `<q>${markiere(b.zitat, b.staemme)}</q>`;
+  if (b.zitat.length < 480) return ganz;
+  const trifft = s => (s.match(/[a-zäöüß\d]{4,}/gi) || []).some(w => b.staemme.includes(suchstamm(w)));
+  const von = b.staemme ? Math.max(0, saetze.findIndex(trifft)) : 0;
+  let bis = von + 1, t = saetze[von];
+  while (bis < saetze.length && t.length + saetze[bis].length < 340) t += " " + saetze[bis++];
+  if (b.zitat.length - t.length < 120) return ganz;
+  return `<div class="stelle-kurz"><q>${von ? "… " : ""}${markiere(t, b.staemme)}${bis < saetze.length ? " …" : ""}</q><button type="button" class="textknopf" data-ganz>Ganze Stelle zeigen</button></div><div hidden>${ganz}</div>`;
+}
 
 // Text mit Übersetzung: deutsche Fassung zuerst, Original zum Aufklappen
 function zweisprachig(original, de, sprache, tag = "div") {
@@ -138,7 +156,7 @@ const mdbName = m => [m.titel, m.vorname, m.nachname].filter(Boolean).join(" ");
 const mdbZeile = (m, neben) => `<li><a class="zeile" href="#mdb/${esc(m.id)}">
       <div class="haupt">${esc(mdbName(m))}
         <div class="neben">${punkt(m.fraktion, m.familie)}${esc(fname(m.fraktion, m.land))}${m.land === "EU" && m.partei ? ` (${esc(m.partei)})` : ""} · ${neben ?? `${esc(m.land === "EU" ? "EU-Parlament" : parlament(m.land))}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}${m.ende ? " · ausgeschieden" : ""}`}</div></div>
-      <span class="wert">${zahl(m.reden)}</span>${CHEVRON}</a></li>`;
+      <span class="wert">${anzahlReden(m.reden)}</span>${CHEVRON}</a></li>`;
 
 async function bundestagAlle() {
   if (STATISCH) return (await j("abgeordnete")).filter(m => m.land === "DE" && !m.ende);
@@ -160,15 +178,15 @@ async function wahlkreisErgebnis(nrs) {
   let h = "";
   for (const nr of nrs) {
     const direkt = alle.filter(m => +m.wkr_nummer === nr);
-    h += `<h2 class="kopfzeile">Bundestag · Wahlkreis ${nr} · ${esc(namen[nr] || "")}</h2>
+    h += `<h2 class="kopfzeile">Wahlkreis ${esc(namen[nr] || nr)}</h2>
       <ul class="gruppe">${direkt.map(m => mdbZeile(m, "Direkt gewählt")).join("")
         || `<li><p class="leer">${"Für diesen Wahlkreis ist derzeit niemand mit Direktmandat eingetragen. Seit der Wahlrechtsreform kann ein Wahlkreis ohne direkt gewählte Person bleiben."}</p></li>`}</ul>`;
     if (nr === nrs[0]) h += await abstimmungsUebersicht(nr, kuerzel, land);
   }
   const liste = alle.filter(m => m.wkr_land === kuerzel && !nrs.includes(+m.wkr_nummer));
   if (liste.length) h += `<h2 class="kopfzeile">Außerdem aus ${esc(land)}</h2>
-      <ul class="gruppe">${liste.map(m => mdbZeile(m)).join("")}</ul>
-      <p class="fussnote">Diese Abgeordneten vertreten ${esc(land)} über die Landesliste oder einen anderen Wahlkreis.</p>`;
+      <details class="gruppe themengruppe"><summary class="zeile"><span class="haupt">Weitere Abgeordnete<div class="neben">Über die Landesliste oder einen anderen Wahlkreis</div></span><span class="wert">${liste.length}</span>${CHEVRON}</summary>
+      <ul class="gruppe">${liste.map(m => mdbZeile(m)).join("")}</ul></details>`;
   const eu = STAND.laender.some(l => l.land === "EU")
     ? (STATISCH ? (await j("abgeordnete")).filter(m => m.land === "EU" && m.wkr_name === "Deutschland")
                 : await api(`/api/abgeordnete?q=Deutschland&land=EU&limit=200`)) : [];
@@ -201,20 +219,21 @@ async function abstimmungsUebersicht(nr, kuerzel, landname) {
   try { [d, {abstimmungen: polls}] = await Promise.all([j(`wahlkreis/${nr}`), j("abstimmungsliste")]); } catch { return ""; }
   if (!d.abstimmungen.length) return "";
   const einer = d.direkt.length === 1 ? d.direkt[0] : null, nach = new Map(polls.map(p => [p.id, p]));
-  return `<h2 class="kopfzeile">So wurde zuletzt abgestimmt</h2>
-    <ul class="gruppe">${d.abstimmungen.map(a => {
+  const karten = d.abstimmungen.map(a => {
       const p = nach.get(a.id), g = inSache(p.gesamt, p.richtung), b = inSache(a.bundesland, p.richtung);
-      return `<li class="abst"><div class="abst-kopf"><div>
-          <div class="rede"><div class="datum">${esc(datum(p.datum))} · ${esc(p.thema)}</div></div>
-          <h3>${esc(p.sache || p.titel)}</h3>${p.von ? `<div class="neben">${esc(p.von)}</div>` : ""}</div>
-          ${einer && a.direkt[einer.id] ? pille(haltung(a.direkt[einer.id], p.richtung)) : ""}</div>
+      return `<li class="abst"><div class="datum">${esc(datum(p.datum, true))} · ${esc(p.thema)}${p.von ? ` · ${esc(p.von)}` : ""}</div>
+        <h3>${esc(p.sache || p.titel)}</h3>
+        ${einer && a.direkt[einer.id] ? `<div class="stimme-zeile"><span>${esc(mdbName(einer))}</span>${pille(haltung(a.direkt[einer.id], p.richtung))}</div>` : ""}
         ${stimmBalken(g, p.richtung)}
         <div class="neben">Bundestag: ${esc(zaehlText(g, p.richtung))}</div>
-        ${b.ja + b.nein + b.enthalten ? `<div class="neben">Abgeordnete aus ${esc(landname)}: ${esc(zaehlText(b, p.richtung))}</div>` : ""}
+        ${b.ja + b.nein + b.enthalten ? `<div class="neben">${esc(landname)}: ${esc(zaehlText(b, p.richtung))}</div>` : ""}
       </li>`;
-    }).join("")}
-    ${einer ? `<li><a class="zeile" href="#mdb/${esc(einer.id)}/abstimmungen"><span class="haupt" style="color:var(--tint)">Alle Abstimmungen von ${esc(mdbName(einer))} nach Thema</span>${CHEVRON}</a></li>` : ""}</ul>
-    <p class="fussnote">${einer ? `Rechts, wie ${esc(mdbName(einer))} zur genannten Vorlage gestimmt hat. ` : ""}Namentliche Abstimmungen, Quelle abgeordnetenwatch.de. Grün: für die Vorlage, rot: dagegen, grau: Enthaltung.</p>`;
+    });
+  return `<h2 class="kopfzeile">So wurde zuletzt abgestimmt</h2>
+    <ul class="gruppe gekuerzt">${karten.join("")}
+    ${karten.length > 3 ? `<li class="nur-gekuerzt"><button type="button" class="zeile mehr" data-alle>${karten.length - 3} weitere Abstimmungen zeigen</button></li>` : ""}
+    ${einer ? `<li><a class="zeile" href="#mdb/${esc(einer.id)}/abstimmungen"><span class="haupt tint">Alle Abstimmungen von ${esc(mdbName(einer))}</span>${CHEVRON}</a></li>` : ""}</ul>
+    <p class="fussnote">Grün: für die Vorlage, rot: dagegen, grau: Enthaltung. Nur namentliche Abstimmungen.</p>`;
 }
 
 // ---------- Angepinnte Abgeordnete: nur in diesem Browser gespeichert ----------
@@ -274,10 +293,10 @@ async function emailSeite(konto, repo) {
   zeige();
 }
 
-const ORT_WAHL = karte => `<div class="segment voll"><a href="#start"${karte ? "" : ` aria-current="page"`}>Suche</a><a href="#karte"${karte ? ` aria-current="page"` : ""}>Karte</a></div>`;
+const ORT_WAHL = karte => `<div class="segment voll"><a href="#start"${karte ? "" : ` aria-current="page"`}>PLZ oder Name</a><a href="#karte"${karte ? ` aria-current="page"` : ""}>Karte</a></div>`;
 function start() {
   const chips = [["DE", "Bundestag"], ...STAND.laender.filter(l => l.land !== "DE").map(l => [l.land, kurzname(l.land)]), ["", "Alle"]];
-  inhalt.innerHTML = `${kopf("Abgeordnete", "Wer vertritt Sie im Bundestag? Geben Sie Ihre Postleitzahl oder einen Namen ein, oder wählen Sie Ihr Gebiet auf der Karte.")}
+  inhalt.innerHTML = `${kopf("Abgeordnete", "Wer vertritt Sie im Bundestag?")}
     ${ORT_WAHL(false)}
     <form class="suchfeld" role="search" onsubmit="return false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
@@ -286,7 +305,7 @@ function start() {
     ${chips.length > 2 ? `<details class="weitere"${LAND !== "DE" ? " open" : ""}><summary>Auch in anderen Parlamenten Europas suchen</summary>
       <div class="chips" role="group" aria-label="Parlament">${chips.map(([k, n]) => `<button type="button" aria-pressed="${k === LAND}" data-land="${k}">${esc(n)}</button>`).join("")}</div></details>` : ""}
     <div id="treffer" aria-live="polite"></div>
-    ${STATISCH ? `<p class="fussnote">Beispiel-Postleitzahlen: ${BEISPIEL_PLZ.map(p => `<a href="#plz/${p}" data-plz="${p}">${p}</a>`).join(", ")}</p>` : `<p class="fussnote">Die Postleitzahlsuche gilt für den Bundestag.</p>`}`;
+    <p class="fussnote" id="beispiele">Postleitzahlen zum Ausprobieren: ${BEISPIEL_PLZ.map(p => `<a href="#plz/${p}">${p}</a>`).join(", ")}</p>`;
   const q = $("#q-mdb");
   let t, lauf = 0;
   const suche = async () => {
@@ -299,8 +318,9 @@ function start() {
       const liste = await api(`/api/abgeordnete?q=${encodeURIComponent(wert)}&limit=25${LAND ? `&land=${LAND}` : ""}`).catch(() => []);
       h = `<ul class="gruppe">${liste.map(m => mdbZeile(m)).join("") || `<li><p class="leer">Niemand gefunden.</p></li>`}</ul>`;
     }
-    if (nr !== lauf) return;
+    if (nr !== lauf || !$("#beispiele")) return;
     $("#treffer").innerHTML = h;
+    $("#beispiele").hidden = !!wert;
     $("#treffer [data-eu-de]")?.addEventListener("click", () => {
       LAND = "EU"; q.value = "Deutschland"; letztePlz = "";
       const w = inhalt.querySelector("details.weitere"); if (w) w.open = true;
@@ -333,7 +353,7 @@ async function karteSeite(land, nr) {
   const direkt = new Map(alle.filter(m => m.wkr_nummer).map(m => [+m.wkr_nummer, m]));
   const inLand = Object.keys(k.wahlkreise).map(Number).filter(n => bundeslandVon(n)[1] === land), landname = (BUNDESLAENDER.find(b => b[1] === land) || [])[2];
   const vertreten = ["CDU/CSU", "SPD", "Grüne", "Linke", "AfD", "fraktionslos"].filter(f => [...direkt.values()].some(m => m.fraktion === f));
-  inhalt.innerHTML = `${kopf("Abgeordnete", "Wer vertritt Sie im Bundestag? Tippen Sie auf der Karte auf Ihr Bundesland und dann auf Ihren Wahlkreis.")}
+  inhalt.innerHTML = `${kopf("Abgeordnete", land ? "Tippen Sie auf Ihren Wahlkreis." : "Tippen Sie auf Ihr Bundesland, dann auf Ihren Wahlkreis.")}
     ${ORT_WAHL(true)}
     <div class="felder orte">
       <select id="k-land" aria-label="Bundesland"><option value="">Bundesland</option>${[...BUNDESLAENDER].sort((a, b) => a[2].localeCompare(b[2], "de")).map(([, x, n]) => `<option value="${x}"${x === land ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
@@ -349,7 +369,7 @@ async function karteSeite(land, nr) {
       ${land ? `<a class="knopf-klein" href="#karte">Ganz Deutschland</a>` : ""}
     </div>
     <p class="fussnote legende">${vertreten.map(f => `<span>${punkt(f)}${esc(f)}</span>`).join("")}${direkt.size < 299 ? `<span><span class="punkt" style="background:var(--label3)"></span>niemand direkt gewählt</span>` : ""}</p>
-    <p class="fussnote">Farbe: heutige Fraktion der direkt gewählten Person. Weitere Abgeordnete kommen über die Landeslisten in den Bundestag. Fehlende Namen erscheinen beim Vergrößern.</p>
+    <p class="fussnote">Farbe: Fraktion der direkt gewählten Person. Fehlende Namen erscheinen beim Vergrößern. Karte: © Die Bundeswahlleiterin, Geobasis-DE / BKG 2024, vereinfacht.</p>
     <div id="treffer" aria-live="polite"></div>`;
   $("#k-land").addEventListener("change", e => location.hash = e.target.value ? `karte/${e.target.value}` : "karte");
   $("#k-wkr").addEventListener("change", e => location.hash = e.target.value ? `wahlkreis/${e.target.value}` : `karte/${land}`);
@@ -416,13 +436,13 @@ async function profil(id, reiter = "reden") {
   const ort = a.wkr_name ? (p.land === "DE" ? `Wahlkreis ${esc(a.wkr_name)}` : esc(a.wkr_name)) : (a.wkr_land ? `Landesliste ${esc((BUNDESLAENDER.find(b => b[1] === a.wkr_land) || [])[2] || a.wkr_land)}` : "");
   const partei = p.land === "EU" && p.partei ? ` (${esc(p.partei)})` : "";
   inhalt.innerHTML = `<a class="zurueck" href="${letztePlz ? `#plz/${letztePlz}` : letzterWkr ? `#wahlkreis/${letzterWkr}` : "#start"}">‹ Abgeordnete</a>
+    <button type="button" class="pin" id="pin" aria-pressed="${pins().includes(id)}"></button>
     ${kopf(name, `${punkt(a.fraktion, a.familie)}${esc(fname(a.fraktion, p.land) || p.partei)}${partei} · ${esc(p.parlament)}${ort ? ` · ${ort}` : ""}${p.ende ? ` · ausgeschieden am ${esc(datum(p.ende))}` : ""}`)}
     ${p.familie_name ? `<p class="fussnote" style="margin:-10px 0 14px">Europäische Parteienfamilie: ${esc(p.familie_name)}</p>` : ""}
-    <button type="button" class="pin" id="pin" aria-pressed="${pins().includes(id)}"></button>
     <div class="zahlen">
       <div><b>${zahl(p.reden)}</b><span>Reden</span></div>
       <div><b>${zahl(p.woerter)}</b><span>Wörter</span></div>
-      <div><b>${p.bis ? esc(new Date(p.bis + "T12:00:00").toLocaleDateString("de-DE")) : "–"}</b><span>Letzte Rede</span></div>
+      <div><b>${p.bis ? esc(new Date(p.bis + "T12:00:00").toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit", year: "2-digit"})) : "–"}</b><span>Letzte Rede</span></div>
     </div>
     <div class="segment voll" role="tablist">
       <button role="tab" data-r="reden">Reden</button>
@@ -470,33 +490,42 @@ async function europaKarte(p, thema) {
 
 // Balkenliste: Reden je Thema. Ein Klick auf ein Thema löst data-t aus.
 const themenBalken = (themen, gewaehlt) => { const max = Math.max(1, ...themen.map(t => t.reden));
-  return `<ul class="gruppe balkenliste">${themen.map(t => `<li><button type="button" class="balkenzeile" data-t="${esc(t.thema)}" aria-pressed="${t.thema === gewaehlt}"><span>${esc(t.thema)}</span><b>${zahl(t.reden)}</b><i style="width:${(100 * t.reden / max).toFixed(1)}%"></i></button></li>`).join("")}</ul>`; };
+  return `<ul class="gruppe balkenliste${themen.length > 6 && !gewaehlt ? " gekuerzt fuenf" : ""}">${themen.map(t => `<li><button type="button" class="balkenzeile" data-t="${esc(t.thema)}" aria-pressed="${t.thema === gewaehlt}"><span>${esc(t.thema)}</span><b>${zahl(t.reden)}</b><i style="width:${(100 * t.reden / max).toFixed(1)}%"></i></button></li>`).join("")}${themen.length > 6 && !gewaehlt ? `<li class="nur-gekuerzt"><button type="button" class="zeile mehr" data-alle>Alle ${themen.length} Themen zeigen</button></li>` : ""}</ul>`; };
 
 // Dieselbe Liste, aufklappbar: wie viele der Reden von welcher Fraktion kamen
 const themenParteien = (themen, gesamt) => { const max = Math.max(1, ...themen.map(t => t.reden));
   return `<ul class="gruppe balkenliste">${themen.map(t => { const f = Object.entries(t.fraktionen || {}).sort((a, b) => b[1] - a[1]), m = Math.max(1, ...f.map(x => x[1]));
     return `<li><details class="thema"><summary class="balkenzeile"><span>${esc(t.thema)}</span><b>${zahl(t.reden)}</b>${CHEVRON}<i style="width:${(100 * t.reden / max).toFixed(1)}%"></i></summary>
       <div class="parteien">${f.map(([p, n]) => `<div class="partei"><span>${punkt(p)}${esc(p)}</span><b>${zahl(n)}</b><i style="width:${(100 * n / m).toFixed(1)}%;background:${farbe(p)}"></i>${gesamt?.[p] ? `<small>${(100 * n / gesamt[p]).toLocaleString("de-DE", {maximumFractionDigits: 1})} % aller Reden der ${p === "fraktionslos" ? "Fraktionslosen" : "Fraktion"}</small>` : ""}</div>`).join("")}
-        <button type="button" class="textknopf" data-t="${esc(t.thema)}">Redezeit im Verlauf ansehen</button></div></details></li>`; }).join("")}</ul>`; };
+        <button type="button" class="textknopf" data-t="${esc(t.thema)}">Redezeit im Verlauf</button></div></details></li>`; }).join("")}</ul>`; };
 
 async function redenListe(id, themen, thema, p) {
   const ziel = $("#reiter-inhalt");
   const reden = await api(`/api/abgeordnete/${encodeURIComponent(id)}/reden${thema ? `?thema=${encodeURIComponent(thema)}` : ""}`);
-  ziel.innerHTML = `${themen.length ? `<h2 class="kopfzeile">Reden nach Thema</h2>${themenBalken(themen, thema)}
-      <p class="fussnote">Antippen zeigt nur die Reden zum Thema. Eine Rede kann zu mehreren Themen zählen.${p.ohne_thema ? ` Bei ${zahl(p.ohne_thema)} von ${zahl(p.reden)} Reden passt keines der 16 Themen eindeutig, oft sind das kurze Fragen und Antworten.` : ""}</p>` : ""}
+  if (!ziel) return;
+  const SEITE = 20;
+  ziel.innerHTML = `${themen.length ? `<h2 class="kopfzeile">Nach Thema</h2>${themenBalken(themen, thema)}
+      ${mehrInfo("So wird gezählt", `Ein Programm ordnet die Themen nach Stichworten zu und kann danebenliegen. Eine Rede kann zu mehreren Themen zählen.${p.ohne_thema ? ` Bei ${zahl(p.ohne_thema)} von ${zahl(p.reden)} Reden passt keines der 16 Themen eindeutig, oft sind das kurze Fragen und Antworten.` : ""}`)}` : ""}
     <h2 class="kopfzeile">${thema ? `${esc(thema)} · <button type="button" class="textknopf" data-t="">Alle Reden zeigen</button>` : "Alle Reden"}</h2>
-    <ul class="gruppe">${reden.map(r => `<li><details class="rede" data-id="${esc(r.id)}"><summary>
+    <ul class="gruppe">${reden.map((r, i) => `<li${i >= SEITE ? " hidden" : ""}><details class="rede" data-id="${esc(r.id)}"><summary>
       <div class="datum">${esc(datum(r.datum))} · ${zahl(r.woerter)} Wörter${r.anfang_de ? ` · übersetzt aus dem ${esc(SPRACHE[r.sprache] || "Original")}` : ""}</div>
       <div class="top">${esc(r.top || "Rede im Plenum")}</div>
       <p class="auszug">${esc(r.anfang_de || r.anfang)}</p></summary>
       <div class="volltext">Wird geladen …</div>
       <a class="link" href="${esc(r.link)}" target="_blank" rel="noopener">Amtliches Protokoll öffnen</a>
-    </details></li>`).join("") || `<li><p class="leer">Keine Reden gefunden.</p></li>`}</ul>`;
+    </details></li>`).join("") || `<li><p class="leer">Keine Reden gefunden.</p></li>`}
+    ${reden.length > SEITE ? `<li><button type="button" class="zeile mehr" id="mehr-reden">Weitere Reden zeigen</button></li>` : ""}</ul>`;
+  ziel.querySelector("#mehr-reden")?.addEventListener("click", e => {
+    const rest = [...ziel.querySelectorAll("li[hidden]")];
+    rest.slice(0, SEITE).forEach(l => l.hidden = false);
+    rest[0]?.querySelector("summary").focus({preventScroll: true});
+    if (rest.length <= SEITE) e.target.closest("li").remove();
+  });
   ziel.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => redenListe(id, themen, b.dataset.t === thema ? null : b.dataset.t || null, p)));
   ziel.querySelectorAll("details.rede").forEach(d => d.addEventListener("toggle", async () => {
     if (!d.open || d.dataset.geladen) return;
     const r = await api(`/api/reden/${encodeURIComponent(id)}/${encodeURIComponent(d.dataset.id)}`);
-    d.querySelector(".volltext").innerHTML = kurzHtml((await kurzVon(id))[d.dataset.id]) + zweisprachig(r.text, r.text_de, r.sprache);
+    d.querySelector(".volltext").innerHTML = kurzHtml((await kurzVon(id))[d.dataset.id], true) + zweisprachig(r.text, r.text_de, r.sprache);
     d.dataset.geladen = 1;
   }));
 }
@@ -512,7 +541,7 @@ async function abstimmungen(id, p) {
   const gruppen = new Map();
   for (const a of liste) gruppen.set(a.thema, [...(gruppen.get(a.thema) || []), a]);
   const zeile = a => `<li class="abst"><div class="abst-kopf"><div>
-      <div class="rede"><div class="datum">${esc(datum(a.datum))}</div></div>
+      <div class="datum">${esc(datum(a.datum, true))}</div>
       <h3>${esc(a.sache || a.titel)}</h3><div class="neben">${esc(a.von || "Noch nicht eingeordnet, angezeigt ist das abgegebene Votum")}</div></div>${pille(a.h)}</div>
     ${a.stelle ? `<details class="mehr"><summary>Passende Stelle aus einer Rede</summary><div class="aus-reden"><q>${esc(kuerze(a.stelle.text, 260))}</q>
       <div class="neben"><a href="${esc(a.stelle.link)}" target="_blank" rel="noopener">Rede vom ${esc(datum(a.stelle.datum, true))}</a></div></div></details>` : ""}
@@ -530,30 +559,30 @@ async function abstimmungen(id, p) {
       <div class="stimmbalken"><i class="v-teil" style="width:${(100 * t.abgegeben / t.moeglich).toFixed(1)}%"></i></div>
       <div class="neben">Durchschnitt im Bundestag: ${prozent(l.teilnahme_schnitt)}${t.mutterschutz ? `. ${zahl(t.mutterschutz)} weitere fielen in den gesetzlichen Mutterschutz und zählen nicht mit` : ""}</div>
       ${verpasst.length ? `<details class="mehr"><summary>${verpasst.length === 1 ? "Eine Abstimmung" : `${verpasst.length} Abstimmungen`} ohne Stimme ansehen</summary><ul class="verpasst">${verpasst.map(a => `<li><span>${esc(datum(a.datum, true))}</span>${esc(a.sache || a.titel)}</li>`).join("")}</ul></details>` : ""}</div>
-      <p class="fussnote">Warum jemand nicht abgestimmt hat, steht nicht in den Daten. Häufige Gründe sind Krankheit, Dienstreisen und Regierungstermine. Gezählt wird nur die Zeit im Bundestag.</p>` : ""}
+      <p class="fussnote">Warum jemand nicht abgestimmt hat, steht nicht in den Daten. Häufige Gründe: Krankheit, Dienstreisen, Regierungstermine.</p>` : ""}
     <h2 class="kopfzeile">Nach Thema</h2>
     <div class="themengruppen">${[...gruppen].sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0], "de")).map(([thema, g]) => `<details class="gruppe themengruppe"><summary class="zeile"><span class="haupt">${esc(thema)}<div class="neben">${esc(zusammen(g))}</div></span><span class="wert">${g.length}</span>${CHEVRON}</summary>
       <ul class="gruppe">${g.map(zeile).join("")}</ul></details>`).join("")}</div>
-    <p class="fussnote">„Dafür“ und „Dagegen“ beziehen sich auf die genannte Vorlage, auch wenn über die Empfehlung abgestimmt wurde, sie abzulehnen. Wer gegen eine Vorlage stimmt, kann das Ziel trotzdem teilen, etwa weil es einen eigenen Vorschlag gibt. Die Kurzfassungen stammen vom Redenradar, die Daten von abgeordnetenwatch.de. Redestellen wählt ein Programm nach Stichworten aus; ob Rede und Stimme zusammenpassen, bewerten wir nicht.</p>`;
+    <p class="fussnote">„Dafür“ und „Dagegen“ beziehen sich auf die genannte Vorlage. Wer dagegen stimmt, kann das Ziel trotzdem teilen.</p>
+    ${mehrInfo("Mehr zu diesen Angaben", `Das gilt auch, wenn über die Empfehlung abgestimmt wurde, eine Vorlage abzulehnen. Eine Gegenstimme kann zum Beispiel daher kommen, dass es einen eigenen Vorschlag gibt. Die Teilnahme zählt nur die Zeit im Bundestag. Die Kurzfassungen stammen vom Redenradar, die Daten von abgeordnetenwatch.de. Redestellen wählt ein Programm nach Stichworten aus; ob Rede und Stimme zusammenpassen, bewerten wir nicht.`)}`;
 }
 
 // ---------- Fragen ----------
 function frageSeite() {
-  inhalt.innerHTML = `${kopf("Suche", "Was wurde im Bundestag gesagt? Die Treffer zeigen den Wortlaut aus dem Protokoll.")}<div id="frage-box"></div>`;
+  inhalt.innerHTML = `${kopf("Reden durchsuchen", "Was wurde im Bundestag gesagt?")}<div id="frage-box"></div>`;
   frageForm($("#frage-box"), {});
 }
 
 function frageForm(ziel, {mdb, name}) {
   ziel.innerHTML = `<form id="f-frage">
       <div class="segment voll" role="group" aria-label="Art der Suche"><button type="button" data-art="wort" aria-pressed="true">Stichworte</button><button type="button" data-art="sinn" aria-pressed="false">Bedeutung</button></div>
-      <label class="kopfzeile" for="frage-text" style="display:block;margin-left:0">${name ? `Suche in den Reden von ${esc(name)}` : "Ihre Suche"}</label>
-      <textarea id="frage-text" maxlength="300"></textarea>
+      <textarea id="frage-text" maxlength="300" rows="1" enterkeyhint="search" aria-label="${name ? `Suche in den Reden von ${esc(name)}` : "Reden durchsuchen"}" aria-describedby="art-hinweis"></textarea>
       <p class="fussnote" id="art-hinweis"></p>
-      <div class="felder">
+      <details class="mehr info zeitraum"><summary>Zeitraum eingrenzen</summary><div class="felder">
         ${mdb || STAND.laender.length < 2 ? "" : `<select id="frage-land" aria-label="Parlament">${[...STAND.laender].sort((a, b) => (b.land === "DE") - (a.land === "DE")).map(l => `<option value="${l.land}"${l.land === "DE" ? " selected" : ""}>${esc(l.parlament)}</option>`).join("")}<option value="">Alle Parlamente in Europa</option></select>`}
-        <input type="date" id="frage-von" aria-label="Von">
-        <input type="date" id="frage-bis" aria-label="Bis">
-      </div>
+        <label>Von<input type="date" id="frage-von"></label>
+        <label>Bis<input type="date" id="frage-bis"></label>
+      </div></details>
       <button class="knopf" id="frage-los">Suchen</button></form>
     <div id="antwort" aria-live="polite"></div>`;
   let art = "wort";
@@ -561,10 +590,12 @@ function frageForm(ziel, {mdb, name}) {
     art = neu;
     ziel.querySelectorAll("[data-art]").forEach(b => { b.setAttribute("aria-pressed", b.dataset.art === art); });
     $("#frage-text").placeholder = art === "sinn" ? "Zum Beispiel: Können sich junge Familien noch ein Haus leisten?" : name ? "Zum Beispiel: Rente" : "Zum Beispiel: Rentenniveau Haltelinie";
+    $("#frage-text").rows = art === "sinn" ? 2 : 1;
     $("#art-hinweis").textContent = art === "sinn" ? `Findet auch Stellen, die andere Wörter benutzen. Schreiben Sie am besten eine ganze Frage.${bedeutungBereit ? "" : ` Die erste Suche lädt rund ${BEDEUTUNG_MB} MB, am besten im WLAN.`} Ihre Frage bleibt auf Ihrem Gerät.` : "Findet Reden, in denen Ihre Wörter vorkommen.";
   };
   zeigeArt("wort");
   ziel.querySelectorAll("[data-art]").forEach(b => b.addEventListener("click", () => zeigeArt(b.dataset.art)));
+  $("#frage-text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#f-frage").requestSubmit($("#frage-los")); } });
   $("#f-frage").addEventListener("submit", async e => {
     e.preventDefault();
     const text = $("#frage-text").value.trim();
@@ -578,10 +609,10 @@ function frageForm(ziel, {mdb, name}) {
       await mitKurz(r);
       $("#antwort").innerHTML = `
         ${r.antwort ? `<h2 class="kopfzeile">Antwort</h2><div class="karte"><p class="antwort">${esc(r.antwort)}</p></div>` : ""}
-        ${r.hinweis ? `<p class="hinweis">${esc(r.hinweis)}</p>` : ""}
-        ${r.belege.length ? `<h2 class="kopfzeile">Belege im Wortlaut</h2><ul class="gruppe">${r.belege.map(b => `<li class="zitat">${kurzHtml(b.kurz, b.name)}${b.kurz?.length ? `<p class="stelle">Passende Stelle im Wortlaut</p>` : ""}${zweisprachig(b.zitat, b.zitat_de, b.sprache, "q")}
-          <div class="quelle"><a href="#mdb/${esc(b.redner_id)}">${punkt(b.fraktion, b.familie)}${esc(b.name)}</a><span>${esc(fname(b.fraktion, b.land))}</span><span>${esc(parlament(b.land))}</span><span>${esc(datum(b.datum, true))}</span>
-          <a href="${esc(b.link)}" target="_blank" rel="noopener">Protokoll</a></div></li>`).join("")}</ul>` : `<p class="hinweis">Keine passende Stelle gefunden.</p>`}
+        ${r.belege.length ? `<h2 class="kopfzeile">Treffer</h2><p class="fussnote oben">${esc(r.hinweis)}</p><ul class="trefferliste">${r.belege.map(b => `<li class="karte zitat">
+          <div class="treffer-kopf"><a href="#mdb/${esc(b.redner_id)}">${esc(b.name)}</a><span>${punkt(b.fraktion, b.familie)}${esc(fname(b.fraktion, b.land))}${b.land === "DE" ? "" : ` · ${esc(parlament(b.land))}`} · ${esc(datum(b.datum, true))}</span></div>
+          ${kurzHtml(b.kurz)}<p class="stelle">Passende Stelle im Wortlaut</p>${b.zitat_de ? zweisprachig(b.zitat, b.zitat_de, b.sprache, "q") : redestelle(b)}
+          <a class="protokoll" href="${esc(b.link)}" target="_blank" rel="noopener">Amtliches Protokoll</a></li>`).join("")}</ul>${r.belege.some(b => b.kurz?.length) ? `<p class="fussnote">Zusammenfassungen: ${KI_HINWEIS}</p>` : ""}` : `<p class="hinweis">${esc(r.hinweis || "Keine passende Stelle gefunden.")}</p>`}
         ${r.modell ? `<p class="fussnote">Antwort mit KI erstellt. Jedes Zitat wurde automatisch gegen das Protokoll geprüft.</p>` : ""}`;
     } catch (err) { $("#antwort").innerHTML = fehler(err); }
     knopf.disabled = false;
@@ -625,9 +656,10 @@ async function vergleichSeite(gewaehlt, ansicht) {
   const liste = (await api("/api/themen")).filter(t => t.reden > 0).sort((a, b) => b.reden - a.reden), {ohne, fraktionen} = await j("themen");
   gewaehlt = gewaehlt || liste.slice().sort((a, b) => b.reden - a.reden)[0]?.thema;
   const ansichten = [["DE", "Bundestag"], ...(STAND.laender.length > 1 ? [["europa", "Europa im Vergleich"]] : [])];
-  inhalt.innerHTML = `${kopf("Themen", ansicht === "DE" ? "Worüber redet der Bundestag, und wie viel Redezeit widmen die Fraktionen einem Thema?" : "Zum Vergleich: Wie viel Redezeit widmen Parlamente und Parteien in Europa demselben Thema?")}
-    <h2 class="kopfzeile">So viele Reden gab es je Thema</h2>${themenParteien(liste, fraktionen)}
-    <p class="fussnote">Antippen zeigt, wie viele der Reden von welcher Fraktion kamen. Gezählt wird nach heutiger Fraktion, Regierungsmitglieder mit Mandat zählen mit. Größere Fraktionen haben mehr Redezeit, deshalb steht der Anteil an den eigenen Reden dabei. Eine Rede kann zu mehreren Themen zählen. Bei ${zahl(ohne)} von ${zahl(STAND.reden)} Reden passt keines der Themen eindeutig, oft sind das kurze Fragen und Antworten.</p>
+  inhalt.innerHTML = `${kopf("Themen", ansicht === "DE" ? "Worüber redet der Bundestag?" : "Zum Vergleich: Wie viel Redezeit widmen Parlamente und Parteien in Europa demselben Thema?")}
+    <h2 class="kopfzeile">Reden je Thema</h2>${themenParteien(liste, fraktionen)}
+    <p class="fussnote">Antippen zeigt, von welchen Fraktionen die Reden kamen.</p>
+    ${mehrInfo("So wird gezählt", `Ein Programm ordnet die Themen nach Stichworten zu und kann danebenliegen. Gezählt wird nach heutiger Fraktion, Regierungsmitglieder mit Mandat zählen mit. Größere Fraktionen haben mehr Redezeit, deshalb steht der Anteil an den eigenen Reden dabei. Eine Rede kann zu mehreren Themen zählen. Bei ${zahl(ohne)} von ${zahl(STAND.reden)} Reden passt keines der Themen eindeutig, oft sind das kurze Fragen und Antworten.`)}
     <div class="segment voll" role="tablist" style="margin-top:4px"${ansichten.length < 2 ? " hidden" : ""}>${ansichten.map(([k, n]) => `<button role="tab" data-a="${k}" aria-selected="${k === ansicht || (k === "europa" && ansicht !== "DE")}">${esc(n)}</button>`).join("")}</div>
     <div id="vergleich-inhalt"></div>`;
   inhalt.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => location.hash = `vergleich/${encodeURIComponent(b.dataset.t)}/${ansicht}`));
@@ -649,11 +681,12 @@ async function vergleichSeite(gewaehlt, ansicht) {
       `Anteil der Redezeit zum Thema ${gewaehlt} je Parlament und Quartal`);
   } else {
     const d = await api(`/api/trends?thema=${encodeURIComponent(gewaehlt)}&land=${ansicht}`);
-    ziel.innerHTML = `<h2 class="kopfzeile">${esc(gewaehlt)}: Anteil der Redezeit je Fraktion</h2>
-      <div class="karte diagramm"><svg id="kurve" role="img"></svg></div>
-      <p class="fussnote">Anteil der gesprochenen Wörter in Reden zu diesem Thema, je Quartal. Die Themen ordnet ein Programm nach Stichworten zu, eine Rede kann zu mehreren Themen zählen. Reden von Regierungsmitgliedern mit Mandat zählen zu ihrer Fraktion.${ansicht !== "DE" ? ` <a href="#vergleich/${encodeURIComponent(gewaehlt)}/europa">Zurück zum Europa-Vergleich</a>` : ""}</p>`;
+    ziel.innerHTML = `<h2 class="kopfzeile">Redezeit im Verlauf</h2>
+      <div class="karte diagramm"><select id="v-thema" aria-label="Thema">${liste.map(t => `<option${t.thema === gewaehlt ? " selected" : ""}>${esc(t.thema)}</option>`).join("")}</select><svg id="kurve" role="img"></svg></div>
+      <p class="fussnote">Anteil des Themas an allen gesprochenen Wörtern einer Fraktion, je Quartal.${ansicht !== "DE" ? ` <a href="#vergleich/${encodeURIComponent(gewaehlt)}/europa">Zurück zum Europa-Vergleich</a>` : ""}</p>`;
     linien($("#kurve"), d.perioden, d.reihen.map(r => ({name: (r.fraktion = fname(r.fraktion, ansicht), r.fraktion).length > 16 ? r.fraktion.slice(0, 15) + "…" : r.fraktion, farbe: farbe(r.fraktion, r.familie), werte: r.werte})),
       `Anteil der Redezeit zum Thema ${gewaehlt} je Fraktion im ${parlament(ansicht)}`);
+    $("#v-thema").addEventListener("change", e => location.hash = `vergleich/${encodeURIComponent(e.target.value)}/${ansicht}`);
     if (zumVerlauf) ziel.scrollIntoView();
   }
 }
@@ -674,11 +707,12 @@ function route() {
   window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
-if (STATISCH) {
-  const h = $("#demo-hinweis");
-  h.hidden = false;
-  h.innerHTML = `<p class="demo"><b>Erste Version.</b> Reden und Abstimmungen sind echt. Themen und passende Redestellen werden automatisch zugeordnet und können danebenliegen.</p>`;
-}
+// Gekürzte Listen und Redestellen aufklappen
+inhalt.addEventListener("click", e => {
+  const alle = e.target.closest("[data-alle]"), ganz = e.target.closest("[data-ganz]");
+  if (alle) alle.closest(".gekuerzt").classList.remove("gekuerzt");
+  if (ganz) { const k = ganz.parentElement; k.nextElementSibling.hidden = false; k.remove(); }
+});
 api("/api/stand").then(s => {
   STAND = s;
   const de = s.laender.find(l => l.land === "DE"), rest = s.laender.filter(l => l.land !== "DE");
