@@ -1,0 +1,22 @@
+// Vergleicht die neu gebauten Daten mit der zuletzt veröffentlichten Fassung und bricht ab, wenn etwas nicht stimmen kann.
+// Aufruf: node werkzeug/pruefen.mjs (nach bauen.mjs und vektoren.mjs)
+import { readFile, readdir } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+const DOCS = new URL("../docs/", import.meta.url), lies = async p => JSON.parse(await readFile(new URL(p, DOCS), "utf8"));
+const neu = await lies("data/stand.json"), alt = JSON.parse(execFileSync("git", ["show", "HEAD:docs/data/stand.json"], {cwd: new URL("..", import.meta.url), encoding: "utf8"}));
+const mdb = await lies("data/abgeordnete.json"), liste = await lies("data/abstimmungsliste.json"), info = await lies("vektoren/info.json"), reden = await lies("data/suche/reden.json");
+const aktiv = mdb.filter(m => !m.ende), wkr = aktiv.map(m => m.wkr_nummer).filter(Boolean), fehler = [];
+const muss = (ok, text) => { if (!ok) fehler.push(text); };
+muss(neu.reden >= alt.reden - 20, `Reden gingen von ${alt.reden} auf ${neu.reden} zurück`);
+muss(neu.sitzungen >= alt.sitzungen, `Sitzungen gingen von ${alt.sitzungen} auf ${neu.sitzungen} zurück`);
+muss(neu.abstimmungen >= alt.abstimmungen, `Abstimmungen gingen von ${alt.abstimmungen} auf ${neu.abstimmungen} zurück`);
+muss(neu.bis >= alt.bis, `Letzte Rede ist älter als vorher: ${neu.bis}`);
+muss(aktiv.length >= 615 && aktiv.length <= 632, `${aktiv.length} aktive Abgeordnete`);
+muss(new Set(wkr).size === wkr.length, "Ein Wahlkreis hat zwei direkt Gewählte");
+muss(liste.abstimmungen.every(a => Object.values(a.gesamt).reduce((x, y) => x + y, 0) >= 600), "Bei einer Abstimmung fehlen Stimmen");
+muss(info.anzahl.length === reden.length && info.anzahl.reduce((x, y) => x + y, 0) === info.stellen, "Vektoren passen nicht zu den Reden");
+muss((await readdir(new URL("data/profil/", DOCS))).length === mdb.length, "Profile fehlen");
+console.log(`Reden ${alt.reden} → ${neu.reden}, Sitzungen ${alt.sitzungen} → ${neu.sitzungen}, Abstimmungen ${alt.abstimmungen} → ${neu.abstimmungen}, Abgeordnete ${aktiv.length}`);
+const offen = liste.abstimmungen.filter(a => !a.richtung);
+if (offen.length) console.log(`Noch nicht eingeordnet (werkzeug/einordnung.mjs):\n${offen.map(a => `  ${a.id} ${a.titel}`).join("\n")}`);
+if (fehler.length) { console.error(`Nicht veröffentlicht:\n  ${fehler.join("\n  ")}`); process.exit(1); }

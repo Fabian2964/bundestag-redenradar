@@ -44,17 +44,23 @@ mit Systemfarben. Keine Bibliotheken, keine externen Schriften.
 
 **https://fabian2964.github.io/bundestag-redenradar/**
 
-Der Ordner `docs/` enthält eine statische Version mit den **echten** Reden, Abgeordneten und namentlichen Abstimmungen der 21. Wahlperiode, nur für den Bundestag. Sie braucht keinen Server und keine Schlüssel; statt der KI-Fragefunktion gibt es eine Stichwortsuche.
+Der Ordner `docs/` enthält eine statische Version mit den **echten** Reden, Abgeordneten und namentlichen Abstimmungen der 21. Wahlperiode, nur für den Bundestag. Sie braucht keinen Server und keine Schlüssel; statt der KI-Fragefunktion gibt es eine Suche nach Stichworten und eine nach Bedeutung.
 
 Daten aktualisieren (Node.js ab Version 18 und `curl`):
 
 ```bash
 node werkzeug/laden.mjs      # neue Protokolle, Stammdaten und Abstimmungen nach .cache/ laden
 node werkzeug/bauen.mjs      # docs/data neu erzeugen, gibt einen Prüfbericht aus
+npm ci --ignore-scripts --prefix werkzeug && node werkzeug/vektoren.mjs   # Vektoren für neue Redestellen
+node werkzeug/pruefen.mjs    # Vergleich mit der veröffentlichten Fassung
 node werkzeug/vorschau.mjs   # Vorschau unter http://localhost:8123/
 ```
 
-Danach `docs/data` committen und pushen. Der Befehl `exportieren --ziel docs` weiter unten würde diese Version mit der Demo überschreiben.
+Danach `docs/data` und `docs/vektoren` committen und pushen. Der Befehl `exportieren --ziel docs` weiter unten würde diese Version mit der Demo überschreiben.
+
+**Suche nach Bedeutung:** Das Sprachmodell `multilingual-e5-small` (MIT, in der ONNX-Fassung von Xenova) läuft im Browser der Besucher, die Frage verlässt das Gerät nicht. Sein Wortschatz ist auf die 27.689 Wortteile gekürzt, die für die Reden gebraucht werden. Dadurch sinkt es von 118 auf 33 MB, die Vektoren bleiben gleich. Zum Rechnen dienen ONNX Runtime Web (Microsoft, MIT) und tokenizers.js (Hugging Face, Apache 2.0).
+
+**Benachrichtigungen:** `werkzeug/benachrichtigen.mjs` stellt neue Reden und Abstimmungen gemerkter Abgeordneter zusammen. Das Skript verschickt nichts, und die Merkliste gehört in ein privates Repository.
 
 Was automatisch zugeordnet wird und danebenliegen kann:
 

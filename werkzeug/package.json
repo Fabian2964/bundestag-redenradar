@@ -1,0 +1,10 @@
+{
+  "name": "redenradar-werkzeug",
+  "private": true,
+  "type": "module",
+  "description": "Nur für die Bedeutungssuche nötig: berechnet die Vektoren der Redestellen",
+  "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
+    "onnxruntime-node": "1.30.0"
+  }
+}

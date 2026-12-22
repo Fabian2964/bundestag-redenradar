@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join, normalize, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 const DOCS = fileURLToPath(new URL("../docs/", import.meta.url));
-const TYP = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json"};
+const TYP = {".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".json": "application/json"};
 createServer(async (req, res) => {
   const pfad = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^[\\/]+/, "") || "index.html";
   if (pfad.startsWith("..")) { res.writeHead(403).end(); return; }

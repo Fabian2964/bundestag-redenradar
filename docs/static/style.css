@@ -30,7 +30,7 @@ a{color:var(--tint);text-decoration:none}
 /* Segment-Steuerung */
 .segment{display:inline-flex;background:var(--fuell);border-radius:9px;padding:2px;gap:2px}
 .segment a,.segment button{all:unset;cursor:pointer;font:500 13px var(--font);color:var(--label);padding:6px 14px;border-radius:7px;text-align:center;min-height:20px;flex:1}
-.segment [aria-current=page],.segment [aria-selected=true]{background:var(--seg);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
+.segment [aria-current=page],.segment [aria-selected=true],.segment [aria-pressed=true]{background:var(--seg);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);font-weight:600}
 .segment a:focus-visible,.segment button:focus-visible{outline:3px solid var(--tint)}
 .segment.voll{display:flex;margin:20px 0 8px}
 

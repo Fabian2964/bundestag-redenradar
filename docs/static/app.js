@@ -87,6 +87,28 @@ async function stichwortSuche(f) {
   return {antwort: null, belege, hinweis: treffer.length ? `${treffer.length === 1 ? "Eine Rede enthält" : `${zahl(treffer.length)} Reden enthalten`} mindestens eines Ihrer Stichworte. Gezeigt werden die passendsten Stellen${f.mdb ? "" : ", je Person eine"}.` : ""};
 }
 
+// Suche nach Bedeutung: findet auch Stellen, die andere Wörter benutzen. Modell und Vektoren werden erst bei der ersten Anfrage geladen.
+const BEDEUTUNG_MB = 57;
+let bedeutungBereit = false;
+async function bedeutungsSuche(f, fortschritt) {
+  const m = await import("./bedeutung.mjs");
+  await m.vorbereiten(fortschritt);
+  bedeutungBereit = true;
+  const [reden, mdbs] = await Promise.all([j("suche/reden"), j("abgeordnete")]);
+  if (await m.anzahlReden() !== reden.length) throw new Error("Die Daten wurden gerade aktualisiert. Bitte laden Sie die Seite neu.");
+  const treffer = await m.suche(f.frage, i => (!f.mdb || reden[i][1] === f.mdb) && (!f.von || reden[i][2] >= f.von) && (!f.bis || reden[i][2] <= f.bis));
+  const person = new Map(mdbs.map(x => [x.id, x])), belege = [], gesehen = new Set();
+  for (const t of treffer) {
+    if (belege.length === 8) break;
+    const [id, redner, datum, sitzung] = reden[t.rede], schluessel = f.mdb ? id : redner;
+    if (gesehen.has(schluessel)) continue;
+    gesehen.add(schluessel);
+    const zitat = m.passagen((await j(`rede/${redner}`))[id] || "")[t.stelle], p = person.get(redner);
+    if (zitat) belege.push({zitat, redner_id: redner, name: mdbName(p), fraktion: p.fraktion, familie: p.familie, land: "DE", datum, link: `https://dserver.bundestag.de/btp/21/${sitzung}.pdf`});
+  }
+  return {antwort: null, belege, hinweis: belege.length ? `Gezeigt werden die inhaltlich ähnlichsten Stellen${f.mdb ? ", je Rede eine" : ", je Person eine"}. Ein Programm wählt sie aus, sie können auch danebenliegen oder das Gegenteil vertreten.` : ""};
+}
+
 const laden = () => `<p class="laden">Wird geladen …</p>`;
 const fehler = e => `<p class="hinweis">Das hat nicht geklappt: ${esc(e.message)}</p>`;
 const kopf = (titel, unter) => `<h1 class="titel">${esc(titel)}</h1>${unter ? `<p class="untertitel">${unter}</p>` : ""}`;
@@ -376,14 +398,16 @@ async function abstimmungen(id, p) {
 
 // ---------- Fragen ----------
 function frageSeite() {
-  inhalt.innerHTML = `${kopf("Suche", "Was wurde im Bundestag gesagt? Geben Sie Stichworte ein. Die Treffer zeigen den Wortlaut aus dem Protokoll.")}<div id="frage-box"></div>`;
+  inhalt.innerHTML = `${kopf("Suche", "Was wurde im Bundestag gesagt? Die Treffer zeigen den Wortlaut aus dem Protokoll.")}<div id="frage-box"></div>`;
   frageForm($("#frage-box"), {});
 }
 
 function frageForm(ziel, {mdb, name}) {
   ziel.innerHTML = `<form id="f-frage">
-      <label class="kopfzeile" for="frage-text" style="display:block;margin-left:0">${name ? `Suche in den Reden von ${esc(name)}` : "Ihre Stichworte"}</label>
-      <textarea id="frage-text" maxlength="300" placeholder="${name ? "Zum Beispiel: Rente" : "Zum Beispiel: Rentenniveau Haltelinie"}"></textarea>
+      <div class="segment voll" role="group" aria-label="Art der Suche"><button type="button" data-art="wort" aria-pressed="true">Stichworte</button><button type="button" data-art="sinn" aria-pressed="false">Bedeutung</button></div>
+      <label class="kopfzeile" for="frage-text" style="display:block;margin-left:0">${name ? `Suche in den Reden von ${esc(name)}` : "Ihre Suche"}</label>
+      <textarea id="frage-text" maxlength="300"></textarea>
+      <p class="fussnote" id="art-hinweis"></p>
       <div class="felder">
         ${mdb || STAND.laender.length < 2 ? "" : `<select id="frage-land" aria-label="Parlament">${[...STAND.laender].sort((a, b) => (b.land === "DE") - (a.land === "DE")).map(l => `<option value="${l.land}"${l.land === "DE" ? " selected" : ""}>${esc(l.parlament)}</option>`).join("")}<option value="">Alle Parlamente in Europa</option></select>`}
         <input type="date" id="frage-von" aria-label="Von">
@@ -391,6 +415,15 @@ function frageForm(ziel, {mdb, name}) {
       </div>
       <button class="knopf" id="frage-los">Suchen</button></form>
     <div id="antwort" aria-live="polite"></div>`;
+  let art = "wort";
+  const zeigeArt = neu => {
+    art = neu;
+    ziel.querySelectorAll("[data-art]").forEach(b => { b.setAttribute("aria-pressed", b.dataset.art === art); });
+    $("#frage-text").placeholder = art === "sinn" ? "Zum Beispiel: Können sich junge Familien noch ein Haus leisten?" : name ? "Zum Beispiel: Rente" : "Zum Beispiel: Rentenniveau Haltelinie";
+    $("#art-hinweis").textContent = art === "sinn" ? `Findet auch Stellen, die andere Wörter benutzen. Schreiben Sie am besten eine ganze Frage.${bedeutungBereit ? "" : ` Die erste Suche lädt rund ${BEDEUTUNG_MB} MB, am besten im WLAN.`} Ihre Frage bleibt auf Ihrem Gerät.` : "Findet Reden, in denen Ihre Wörter vorkommen.";
+  };
+  zeigeArt("wort");
+  ziel.querySelectorAll("[data-art]").forEach(b => b.addEventListener("click", () => zeigeArt(b.dataset.art)));
   $("#f-frage").addEventListener("submit", async e => {
     e.preventDefault();
     const text = $("#frage-text").value.trim();
@@ -398,9 +431,9 @@ function frageForm(ziel, {mdb, name}) {
     const knopf = $("#frage-los"); knopf.disabled = true;
     $("#antwort").innerHTML = laden();
     try {
-      const r = await api("/api/frage", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({
-        frage: text, mdb: mdb || null, land: $("#frage-land")?.value || null,
-        von: $("#frage-von").value || null, bis: $("#frage-bis").value || null})});
+      const f = {frage: text, mdb: mdb || null, land: $("#frage-land")?.value || null, von: $("#frage-von").value || null, bis: $("#frage-bis").value || null};
+      const r = art === "sinn" ? await bedeutungsSuche(f, mb => { const l = $("#antwort .laden"); if (l) l.textContent = `Wird geladen … ${Math.min(BEDEUTUNG_MB, Math.round(mb))} von ${BEDEUTUNG_MB} MB`; })
+        : await api("/api/frage", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(f)});
       $("#antwort").innerHTML = `
         ${r.antwort ? `<h2 class="kopfzeile">Antwort</h2><div class="karte"><p class="antwort">${esc(r.antwort)}</p></div>` : ""}
         ${r.hinweis ? `<p class="hinweis">${esc(r.hinweis)}</p>` : ""}
