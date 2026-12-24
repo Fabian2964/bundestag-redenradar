@@ -167,7 +167,7 @@ const polls = (await lies(new URL("namentlich/liste.json", CACHE))).map(a => ({k
   .sort((a, b) => b.datum.localeCompare(a.datum) || b.id.localeCompare(a.id, "de", {numeric: true}));
 for (const p of polls) {
   const [thema, sache, von, richtung] = EINORDNUNG[p.id] || [themaAusTitel(p.titel), null, null, null];
-  Object.assign(p, {thema, sache, von, richtung, voten: new Map(), mutterschutz: new Set()});
+  Object.assign(p, {thema, sache, von, richtung, voten: new Map(), mutterschutz: new Set(p.mutterschutz)}); // im Bestand steht, was in der amtlichen Liste fehlt
   for (const z of (await lies(new URL(`namentlich/${p.kennung}.json`, CACHE))).stimmen) {
     const id = person(z) || `?${z.vorname} ${z.name}`;
     if (p.voten.has(id)) throw new Error(`${p.kennung}: ${id} steht zweimal in der Liste`);
