@@ -109,7 +109,8 @@ async function namensliste(url) {
   const datei = fileURLToPath(new URL("namentlich/datei.xlsx", CACHE)), win = process.platform === "win32";
   await starte(win ? "curl.exe" : "curl", ["-sSfL", "--retry", "3", "--max-time", "90", "-A", "Redenradar-Importer", "-o", datei, url]);
   const teil = async name => (await starte(win ? `${process.env.SystemRoot}\\System32\\tar.exe` : "unzip", win ? ["-xOf", datei, name] : ["-p", datei, name], { maxBuffer: 1 << 26, encoding: "utf8" })).stdout;
-  const texte = [...(await teil("xl/sharedStrings.xml")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => klar(m[1]));
+  // Manche Dateien enthalten die Texte direkt in den Zellen, dann fehlt die gemeinsame Textliste
+  const texte = [...(await teil("xl/sharedStrings.xml").catch(() => "")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => klar(m[1]));
   const zeilen = [...(await teil("xl/worksheets/sheet1.xml")).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)].map(([, r]) =>
     Object.fromEntries([...r.matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)].map(([, spalte, art, inhalt = ""]) => {
       const wert = klar(inhalt.match(/<(?:v|t)\b[^>]*>([\s\S]*?)<\/(?:v|t)>/)?.[1] || "");
