@@ -153,8 +153,60 @@ const bundeslandVon = nr => BUNDESLAENDER.find(([bis]) => nr <= bis) || [];
 let letztePlz = "", letzterWkr = ""; // für den Rückweg vom Profil
 const BEISPIEL_PLZ = ["60311", "80807", "10117", "04420"];
 const mdbName = m => [m.titel, m.vorname, m.nachname].filter(Boolean).join(" ");
+// ---------- Ämter und Ausschüsse: nur amtliche Angaben, die in zwei Quellen übereinstimmen (werkzeug/aemter.mjs) ----------
+let AMT = {aemter: {}, ausschuesse: {}, unklar: {}, je_person: {}};
+const AMT_TAGE = 14; // Ältere Angaben gelten nicht mehr als aktuell und werden ausgeblendet
+function aemterSetzen(d) {
+  if (!d || (Date.now() - new Date(d.stand)) / 864e5 > AMT_TAGE) return;
+  const je = {};
+  for (const [k, a] of Object.entries(d.ausschuesse)) for (const [id, art, rolle, rang] of a.mitglieder) (je[id] ??= []).push([k, art, rolle, rang]);
+  for (const l of Object.values(je)) l.sort((a, b) => a[3] - b[3] || (a[1] === "s") - (b[1] === "s"));
+  AMT = {...d, je_person: je};
+}
+const ohneVorsatz = n => n.replace(/^Ausschuss für (die )?/, "");
+const inAusschuss = n => /^Ausschuss/.test(n) ? n.replace(/^Ausschuss/, "im Ausschuss") : `im ${n.replace(/^Auswärtiger/, "Auswärtigen")}`;
+// Für Listen: nur das wichtigste Amt. Ausschussämter erscheinen dort nur bei Vorsitz und Stellvertretung.
+function hauptamt(id) {
+  const v = AMT.je_person[id]?.find(x => x[3] < 2);
+  return AMT.aemter[id]?.[0][1] || (v ? `${v[2]} ${inAusschuss(AMT.ausschuesse[v[0]].name)}` : "");
+}
+const amtZeile = id => { const t = hauptamt(id); return t ? `<div class="amt">${esc(t)}</div>` : ""; };
+const pruefvermerk = quellen => `<p class="fussnote">${quellen.length > 1 ? "Quellen" : "Quelle"}: ${quellen.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(", ")}. Abgeglichen am ${esc(datum(AMT.stand))}.</p>`;
+
+function aemterKarte(p) {
+  const a = AMT.aemter[p.id] || [], alle = AMT.je_person[p.id] || [], fest = alle.filter(x => x[1] !== "s" || x[3] < 3), vertretung = alle.filter(x => x[1] === "s" && x[3] === 3);
+  if (p.ende || (!a.length && !alle.length)) return "";
+  const zeile = x => `<li><a class="zeile" href="#ausschuss/${esc(x[0])}"><span class="haupt">${esc(AMT.ausschuesse[x[0]].name)}<div class="neben">${x[2] ? `<b class="rolle">${esc(x[2])}</b>` : x[1] === "s" ? "Stellvertretendes Mitglied" : x[1] === "b" ? "Beratendes Mitglied" : "Mitglied"}${AMT.unklar[x[0]]?.includes(p.id) ? " · Funktion wird geprüft" : ""}</div></span>${CHEVRON}</a></li>`;
+  return `<h2 class="kopfzeile">${a.length ? alle.length ? "Ämter und Ausschüsse" : "Ämter" : "Ausschüsse"}</h2>
+    <ul class="gruppe">${a.map(x => `<li><div class="zeile"><span class="haupt"><b class="rolle">${esc(x[1])}</b><div class="neben">${esc(x[2])}</div></span></div></li>`).join("")}${fest.map(zeile).join("")}
+    ${vertretung.length ? `<li><details class="vertretung"><summary class="zeile"><span class="haupt">Als Stellvertretung</span><span class="wert">${vertretung.length}</span>${CHEVRON}</summary><ul class="gruppe">${vertretung.map(zeile).join("")}</ul></details></li>` : ""}</ul>
+    ${pruefvermerk([...new Map([...a.map(x => [x[3], /\.pdf$/.test(x[3]) ? "Datenhandbuch des Bundestages" : x[2]]), ...(alle.length ? [["https://www.bundestag.de/ausschuesse", "Ausschüsse des Bundestages"]] : [])])].map(([u, t]) => [t, u]))}`;
+}
+
+function ausschussListe() {
+  inhalt.innerHTML = `${kopf("Abgeordnete", "Wer arbeitet an welchem Thema?")}${ORT_WAHL("ausschuss")}
+    <ul class="gruppe">${Object.keys(AMT.ausschuesse).length ? "" : `<li><p class="leer">Die Angaben werden gerade neu geprüft.</p></li>`}${Object.entries(AMT.ausschuesse).sort((a, b) => ohneVorsatz(a[1].name).localeCompare(ohneVorsatz(b[1].name), "de")).map(([k, a]) => `<li><a class="zeile" href="#ausschuss/${esc(k)}"><span class="haupt">${esc(ohneVorsatz(a.name))}</span>${CHEVRON}</a></li>`).join("")}</ul>
+    <p class="fussnote">In den ständigen Ausschüssen werden Gesetze beraten, bevor der Bundestag abstimmt.</p>`;
+}
+async function ausschussSeite(k) {
+  const a = AMT.ausschuesse[k];
+  if (!a) return ausschussListe();
+  const nach = new Map((await j("abgeordnete")).filter(m => !m.ende).map(m => [m.id, m])), da = a.mitglieder.filter(x => nach.has(x[0])), fest = da.filter(x => x[1] !== "s" || x[3] < 3), vertretung = da.filter(x => x[1] === "s" && x[3] === 3);
+  document.title = `${a.name} – Redenradar`;
+  const zeile = x => { const m = nach.get(x[0]); return `<li><a class="zeile" href="#mdb/${esc(m.id)}"><div class="haupt">${esc(mdbName(m))}${x[2] ? `<div class="amt">${esc(x[2])}</div>` : ""}<div class="neben">${punkt(m.fraktion, m.familie)}${esc(m.fraktion)}</div></div>${CHEVRON}</a></li>`; };
+  const ordnung = ["CDU/CSU", "AfD", "SPD", "Grüne", "Linke", "fraktionslos"], leitung = fest.filter(x => x[3] < 2), obleute = fest.filter(x => x[3] === 2), rest = fest.filter(x => x[3] === 3);
+  const gruppe = (titel, l) => l.length ? `<h2 class="kopfzeile">${titel}</h2><ul class="gruppe">${l.map(zeile).join("")}</ul>` : "";
+  const klapp = (titel, l, f) => l.length ? `<details class="gruppe themengruppe"><summary class="zeile"><span class="haupt">${f ? punkt(f) : ""}${titel}</span><span class="wert">${l.length}</span>${CHEVRON}</summary><ul class="gruppe">${l.map(zeile).join("")}</ul></details>` : "";
+  inhalt.innerHTML = `<a class="zurueck" href="#ausschuesse">‹ Ausschüsse</a>${kopf(ohneVorsatz(a.name))}
+    ${gruppe("Vorsitz", leitung)}${gruppe("Obleute", obleute)}
+    ${AMT.unklar[k] ? `<p class="hinweis">Bei ${AMT.unklar[k].length === 1 ? "einer Person" : `${AMT.unklar[k].length} Personen`} widersprechen sich die amtlichen Quellen gerade. Die Funktion erscheint, sobald sie eindeutig belegt ist.</p>` : ""}
+    ${obleute.length ? `<p class="fussnote">Obleute führen im Ausschuss die Verhandlungen für ihre Fraktion.</p>` : ""}
+    <h2 class="kopfzeile">Weitere Mitglieder</h2><div class="themengruppen">${ordnung.map(f => klapp(esc(f), rest.filter(x => nach.get(x[0]).fraktion === f), f)).join("")}${klapp("Als Stellvertretung", vertretung)}</div>
+    ${pruefvermerk([["Ausschussseite des Bundestages", a.url]])}`;
+}
+
 const mdbZeile = (m, neben) => `<li><a class="zeile" href="#mdb/${esc(m.id)}">
-      <div class="haupt">${esc(mdbName(m))}
+      <div class="haupt">${esc(mdbName(m))}${amtZeile(m.id)}
         <div class="neben">${punkt(m.fraktion, m.familie)}${esc(fname(m.fraktion, m.land))}${m.land === "EU" && m.partei ? ` (${esc(m.partei)})` : ""} · ${neben ?? `${esc(m.land === "EU" ? "EU-Parlament" : parlament(m.land))}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}${m.ende ? " · ausgeschieden" : ""}`}</div></div>
       <span class="wert">${anzahlReden(m.reden)}</span>${CHEVRON}</a></li>`;
 
@@ -319,7 +371,7 @@ async function emailSeite(konto, repo) {
   zeige();
 }
 
-const ORT_WAHL = karte => `<div class="segment voll"><a href="#start"${karte ? "" : ` aria-current="page"`}>PLZ oder Name</a><a href="#karte"${karte ? ` aria-current="page"` : ""}>Karte</a></div>`;
+const ORT_WAHL = karte => `<div class="segment voll">${[["start", "PLZ oder Name", !karte], ["karte", "Karte", karte === true], ["ausschuesse", "Ausschüsse", karte === "ausschuss"]].map(([h, t, an]) => `<a href="#${h}"${an ? ` aria-current="page"` : ""}>${t}</a>`).join("")}</div>`;
 function start() {
   const chips = [["DE", "Bundestag"], ...STAND.laender.filter(l => l.land !== "DE").map(l => [l.land, kurzname(l.land)]), ["", "Alle"]];
   inhalt.innerHTML = `${kopf("Abgeordnete", "Wer vertritt Sie im Bundestag?")}
@@ -470,6 +522,7 @@ async function profil(id, reiter = "reden") {
       <div><b>${zahl(p.woerter)}</b><span>Wörter</span></div>
       <div><b>${p.bis ? esc(new Date(p.bis + "T12:00:00").toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit", year: "2-digit"})) : "–"}</b><span>Letzte Rede</span></div>
     </div>
+    ${aemterKarte(p)}
     <div class="segment voll" role="tablist">
       <button role="tab" data-r="reden">Reden</button>
       <button role="tab" data-r="abstimmungen">Abstimmungen</button>
@@ -724,6 +777,8 @@ function route() {
   document.title = "Redenradar";
   if (teil === "mdb" && id) profil(id, sub);
   else if (teil === "karte" || (teil === "wahlkreis" && +id >= 1 && +id <= 299)) { letztePlz = ""; letzterWkr = teil === "wahlkreis" ? String(+id) : ""; karteSeite(teil === "karte" && BUNDESLAENDER.some(b => b[1] === id) ? id : "", teil === "wahlkreis" ? +id : 0); }
+  else if (teil === "ausschuesse") ausschussListe();
+  else if (teil === "ausschuss") ausschussSeite(id).catch(e => inhalt.innerHTML = fehler(e));
   else if (teil === "emails") emailSeite(id, sub).catch(e => inhalt.innerHTML = fehler(e));
   else if (teil === "frage") frageSeite();
   else if (nav === "vergleich") vergleichSeite(id, sub);
@@ -738,8 +793,8 @@ inhalt.addEventListener("click", e => {
   if (alle) alle.closest(".gekuerzt").classList.remove("gekuerzt");
   if (ganz) { const k = ganz.parentElement; k.nextElementSibling.hidden = false; k.remove(); }
 });
-api("/api/stand").then(s => {
-  STAND = s;
+Promise.all([api("/api/stand"), j("aemter").catch(() => null)]).then(([s, a]) => {
+  STAND = s; aemterSetzen(a);
   const de = s.laender.find(l => l.land === "DE"), rest = s.laender.filter(l => l.land !== "DE");
   $("#stand").textContent = de ? `Stand: ${zahl(de.reden)} Bundestagsreden, ${datum(de.von)} bis ${datum(de.bis)}.${rest.length ? ` Zum Vergleich: ${zahl(rest.reduce((n, l) => n + l.reden, 0))} Reden aus ${rest.length} weiteren Parlamenten Europas.` : ""}`
     : `Stand: ${zahl(s.reden)} Reden, ${datum(s.von)} bis ${datum(s.bis)}.`;

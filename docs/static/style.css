@@ -277,3 +277,15 @@ summary.balkenzeile::-webkit-details-marker{display:none}
 .kurz li{margin:4px 0}
 .kurz small{color:var(--label2);font-size:13px}
 .stelle{margin:0 0 4px;color:var(--label2);font-size:13px}
+
+/* Ämter und Ausschüsse */
+.amt,.rolle{font-weight:600}
+.amt{font-size:15px;color:var(--label)}
+.zeile:has(.amt) .haupt{line-height:1.4}
+.vertretung>summary{list-style:none;cursor:pointer}
+.vertretung>summary::-webkit-details-marker{display:none}
+.vertretung[open]>summary .chevron{transform:rotate(90deg)}
+.vertretung>ul{border-top:.5px solid var(--trenner);border-radius:0}
+.neben .rolle{color:var(--label)}
+.segment.voll a{padding:0 8px}
+@media(max-width:350px){.segment.voll a{font-size:13px;padding:0 4px}}

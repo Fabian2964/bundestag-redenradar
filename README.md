@@ -51,6 +51,7 @@ GitHub holt neue Reden, Abstimmungen und Abgeordnete täglich am frühen Morgen 
 ```bash
 node werkzeug/laden.mjs      # neue Protokolle, Stammdaten und Abstimmungen nach .cache/ laden
 node werkzeug/bauen.mjs      # docs/data neu erzeugen, gibt einen Prüfbericht aus
+node werkzeug/aemter.mjs     # Ämter und Ausschüsse abgleichen, braucht pdftotext (poppler-utils)
 npm ci --ignore-scripts --prefix werkzeug && node werkzeug/vektoren.mjs   # Vektoren für neue Redestellen
 node werkzeug/pruefen.mjs    # Vergleich mit der veröffentlichten Fassung
 node werkzeug/vorschau.mjs   # Vorschau unter http://localhost:8123/
@@ -70,6 +71,7 @@ Was automatisch zugeordnet wird und danebenliegen kann:
 - **Redestellen neben Abstimmungen** nach den prägenden Wörtern im Titel der Debatte. Ob Rede und Votum zusammenpassen, wird nicht bewertet.
 - **Abstimmungen in der Sache:** Die Datei `werkzeug/einordnung.mjs` hält für jede Abstimmung fest, worum es ging und ob ein Ja für oder gegen die Vorlage war. Neue Abstimmungen, die dort fehlen, erscheinen mit dem reinen Votum und ohne Deutung.
 - **Teilnahme:** Gezählt werden nur Abstimmungen während der Zeit im Bundestag. Gründe für fehlende Stimmen stehen nicht in den Daten, außer beim Mutterschutz.
+- **Ämter und Ausschüsse** erscheinen nur, wenn zwei amtliche Quellen übereinstimmen: die MdB-Stammdaten und je nach Amt die Ausschussseite, die Fraktionsseite oder die Biografie auf bundestag.de, die Kabinettsliste auf bundesregierung.de oder das Datenhandbuch des Bundestages (Kapitel 6.3). Widersprüche stehen im Protokoll von `werkzeug/aemter.mjs`. Fällt eine Quelle aus, bleibt der letzte Stand mit Datum stehen; nach fünf Tagen schlägt der Ablauf fehl, nach 14 Tagen blendet die Seite die Angaben aus. Test: `node --test tests/aemter.test.mjs`.
 - **Voten** über Name und Fraktion, weil die amtlichen Listen keine Kennung der Person enthalten. Die Listen kommen als Excel-Dateien von [bundestag.de](https://www.bundestag.de/parlament/plenum/abstimmung/liste). `werkzeug/abstimmungen-bestand.json` hält Nummern und Titel der Abstimmungen bis Dezember 2026 fest, die von abgeordnetenwatch.de stammen.
 
 Nicht enthalten sind Zwischenrufe, Zwischenfragen, Worte des Präsidiums und Reden von Regierungsmitgliedern ohne Mandat. Quellen sind `dserver.bundestag.de`, die MdB-Stammdaten und die Namenslisten des Bundestages, dazu Abstimmungstitel bis Dezember 2026 von abgeordnetenwatch.de (CC0). Die Postleitzahlen stammen aus [OpenWahlkreisMap](https://github.com/maximilion-ai/OpenWahlkreisMap) (MIT) und [yetzt/postleitzahlen](https://github.com/yetzt/postleitzahlen), © OpenStreetMap-Mitwirkende (ODbL). Die Karte (`docs/data/karte.json`, erzeugt mit `werkzeug/karte.mjs`) beruht auf den Wahlkreisgrenzen der Bundeswahlleiterin: © Die Bundeswahlleiterin, Statistisches Bundesamt, Wiesbaden 2024, Grundlage der Geoinformationen © Geobasis-DE / BKG 2024 ([dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)), Grenzen vereinfacht.

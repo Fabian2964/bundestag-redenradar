@@ -23,6 +23,8 @@ for (const m of aktiv) if (!(await lies(`data/abstimmungen/${m.id}.json`)).voten
 muss(ohneStimme.length <= 10, `Namen lassen sich nicht zuordnen: ${ohneStimme.slice(0, 20).join(", ")}`);
 muss(info.anzahl.length === reden.length && info.anzahl.reduce((x, y) => x + y, 0) === info.stellen, "Vektoren passen nicht zu den Reden");
 muss((await readdir(new URL("data/profil/", DOCS))).length === mdb.length, "Profile fehlen");
+const aemter = await lies("data/aemter.json"), bekannt = new Set(mdb.map(m => m.id));
+muss([...Object.keys(aemter.aemter), ...Object.values(aemter.ausschuesse).flatMap(a => a.mitglieder.map(m => m[0]))].every(id => bekannt.has(id)), "Ein Amt gehört zu einer unbekannten Person");
 const kurzAlt = execFileSync("git", ["ls-tree", "--name-only", "HEAD:docs/data"], {cwd: new URL("..", import.meta.url), encoding: "utf8"}).split("\n").includes("kurz") ? execFileSync("git", ["ls-tree", "--name-only", "HEAD:docs/data/kurz"], {cwd: new URL("..", import.meta.url), encoding: "utf8"}).trim().split("\n").length : 0;
 muss((await readdir(new URL("data/kurz/", DOCS)).catch(() => [])).length >= kurzAlt, "Zusammenfassungen fehlen");
 console.log(`Reden ${alt.reden} → ${neu.reden}, Sitzungen ${alt.sitzungen} → ${neu.sitzungen}, Abstimmungen ${alt.abstimmungen} → ${neu.abstimmungen}, Abgeordnete ${aktiv.length}`);

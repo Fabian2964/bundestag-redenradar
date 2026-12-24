@@ -31,6 +31,10 @@ jobs:
       - run: node werkzeug/laden.mjs
       - run: npm ci --ignore-scripts --prefix werkzeug
       - run: node werkzeug/bauen.mjs > .cache/bericht.json
+      - name: Ämter und Ausschüsse abgleichen
+        run: |
+          command -v pdftotext > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q poppler-utils; } || echo "::warning::pdftotext fehlt"
+          node werkzeug/aemter.mjs
       - run: node werkzeug/vektoren.mjs
       - run: node werkzeug/pruefen.mjs
       - name: Veröffentlichen
@@ -51,5 +55,5 @@ jobs:
           git pull -q --rebase
           git push
           gh api -X POST "repos/${{ github.repository }}/pages/builds"
-      - name: Abstimmungen aktuell?
+      - name: Abstimmungen und Ämter aktuell?
         run: if [ -f .cache/veraltet.txt ]; then cat .cache/veraltet.txt; exit 1; fi
