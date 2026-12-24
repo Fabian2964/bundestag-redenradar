@@ -1,6 +1,6 @@
 // Lädt die amtlichen Plenarprotokolle (XML) und die Abstimmungsdaten von abgeordnetenwatch.de in den Ordner .cache.
 // Bereits geladene Protokolle werden nicht erneut abgerufen. Aufruf: node werkzeug/laden.mjs
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -67,18 +67,28 @@ await starte(process.platform === "win32" ? "curl.exe" : "curl", ["-sSfL", "-A",
 if (process.platform === "win32") await starte(`${process.env.SystemRoot}\\System32\\tar.exe`, ["-xf", zip, "-C", ordner, "MDB_STAMMDATEN.XML"]);
 else await starte("unzip", ["-o", zip, "MDB_STAMMDATEN.XML", "-d", ordner]);
 
-const mandate = await alleSeiten(`candidacies-mandates?parliament_period=${PERIODE}&type=mandate&current_on=all`);
-await writeFile(new URL("mandate.json", CACHE), JSON.stringify(mandate));
-const polls = await alleSeiten(`polls?field_legislature=${PERIODE}`);
-await writeFile(new URL("polls.json", CACHE), JSON.stringify(polls));
-console.log(`Mandate: ${mandate.length}, Abstimmungen: ${polls.length}`);
-
-const kuerzlich = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-for (const p of polls) {
-  const ziel = new URL(`votes/${p.id}.json`, CACHE);
-  if (p.field_poll_date < kuerzlich && existsSync(ziel) && JSON.parse(await readFile(ziel, "utf8")).length) continue;
-  const stimmen = await alleSeiten(`votes?poll=${p.id}`);
-  if (stimmen.length || !existsSync(ziel)) await writeFile(ziel, JSON.stringify(stimmen));
-  await warte(3000);
+// Ist abgeordnetenwatch.de nicht erreichbar, geht es mit den zuletzt geladenen Abstimmungen weiter, damit neue Reden trotzdem erscheinen.
+// Nach drei Tagen bricht der Ablauf ab, damit der Ausfall auffällt. mandate.json und polls.json werden erst am Ende ersetzt und passen so immer zusammen.
+try { await abstimmungenLaden(); } catch (e) {
+  const datei = new URL("polls.json", CACHE), tage = existsSync(datei) && existsSync(new URL("mandate.json", CACHE)) ? (Date.now() - (await stat(datei)).mtimeMs) / 864e5 : Infinity;
+  if (tage > 3) throw e;
+  console.log(`::warning::Abstimmungen nicht aktualisiert, es gilt der Stand von vor ${tage.toFixed(1)} Tagen: ${e.message}`);
 }
 console.log("Fertig");
+
+async function abstimmungenLaden() {
+  const mandate = await alleSeiten(`candidacies-mandates?parliament_period=${PERIODE}&type=mandate&current_on=all`);
+  const polls = await alleSeiten(`polls?field_legislature=${PERIODE}`);
+  console.log(`Mandate: ${mandate.length}, Abstimmungen: ${polls.length}`);
+
+  const kuerzlich = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  for (const p of polls) {
+    const ziel = new URL(`votes/${p.id}.json`, CACHE);
+    if (p.field_poll_date < kuerzlich && existsSync(ziel) && JSON.parse(await readFile(ziel, "utf8")).length) continue;
+    const stimmen = await alleSeiten(`votes?poll=${p.id}`);
+    if (stimmen.length || !existsSync(ziel)) await writeFile(ziel, JSON.stringify(stimmen));
+    await warte(3000);
+  }
+  await writeFile(new URL("mandate.json", CACHE), JSON.stringify(mandate));
+  await writeFile(new URL("polls.json", CACHE), JSON.stringify(polls));
+}

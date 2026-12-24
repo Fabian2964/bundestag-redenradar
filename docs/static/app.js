@@ -178,7 +178,8 @@ async function wahlkreisErgebnis(nrs) {
   let h = "";
   for (const nr of nrs) {
     const direkt = alle.filter(m => +m.wkr_nummer === nr);
-    h += `<h2 class="kopfzeile">Wahlkreis ${esc(namen[nr] || nr)}</h2>
+    h += `<div class="pin-kopf"><h2 class="kopfzeile">Wahlkreis ${esc(namen[nr] || nr)}</h2>
+        <button type="button" class="pin" data-pin-wkr="${nr}" aria-pressed="${wkrPins().includes(String(nr))}">${pinText(wkrPins().includes(String(nr)))}</button></div>
       <ul class="gruppe">${direkt.map(m => mdbZeile(m, "Direkt gewählt")).join("")
         || `<li><p class="leer">${"Für diesen Wahlkreis ist derzeit niemand mit Direktmandat eingetragen. Seit der Wahlrechtsreform kann ein Wahlkreis ohne direkt gewählte Person bleiben."}</p></li>`}</ul>`;
     if (nr === nrs[0]) h += await abstimmungsUebersicht(nr, kuerzel, land);
@@ -236,53 +237,77 @@ async function abstimmungsUebersicht(nr, kuerzel, landname) {
     <p class="fussnote">Grün: für die Vorlage, rot: dagegen, grau: Enthaltung. Nur namentliche Abstimmungen.</p>`;
 }
 
-// ---------- Angepinnte Abgeordnete: nur in diesem Browser gespeichert ----------
-const PINS = "redenradar.pins";
-const pins = () => { try { const p = JSON.parse(localStorage.getItem(PINS)); return Array.isArray(p) ? p : []; } catch { return []; } };
-function pinUmschalten(id) {
-  const p = pins(), neu = p.includes(id) ? p.filter(x => x !== id) : [...p, id];
-  try { localStorage.setItem(PINS, JSON.stringify(neu)); } catch { return p.includes(id); }
+// ---------- Angepinnte Abgeordnete und Wahlkreise: nur in diesem Browser gespeichert ----------
+const PINS = "redenradar.pins", WKRPINS = "redenradar.wahlkreise";
+const pinsAus = k => { try { const p = JSON.parse(localStorage.getItem(k)); return Array.isArray(p) ? p : []; } catch { return []; } };
+const pins = () => pinsAus(PINS), wkrPins = () => pinsAus(WKRPINS).filter(n => /^\d+$/.test(n) && +n >= 1 && +n <= 299);
+const pinText = an => an ? "★ Angepinnt" : "☆ Anpinnen";
+function pinUmschalten(id, k = PINS) {
+  const p = pinsAus(k), neu = p.includes(id) ? p.filter(x => x !== id) : [...p, id];
+  try { localStorage.setItem(k, JSON.stringify(neu)); } catch { return p.includes(id); }
   return neu.includes(id);
 }
+// Nach dem Anpinnen den Weg zu den E-Mails zeigen, denn erst das Absenden dort schaltet sie ein
+function pinKlick(knopf, id, k) {
+  const an = pinUmschalten(id, k);
+  knopf.setAttribute("aria-pressed", an); knopf.textContent = pinText(an);
+  if (!mailZiel()) return;
+  let h = inhalt.querySelector(".mail-hinweis");
+  if (!h) { h = document.createElement("p"); h.className = "hinweis mail-hinweis"; h.setAttribute("role", "status"); }
+  h.innerHTML = `${an ? "Angepinnt. E-Mails kommen erst, wenn Sie die Auswahl speichern." : "Nicht mehr angepinnt. E-Mails enden erst, wenn Sie die Auswahl speichern."} <a href="#emails">E-Mails einstellen</a>`;
+  const kopf = knopf.closest(".pin-kopf");
+  kopf ? kopf.after(h) : inhalt.querySelector(".zahlen").before(h);
+}
+const wkrZeile = (nr, namen, alle) => {
+  const m = alle.filter(m => +m.wkr_nummer === +nr && !m.ende);
+  return `<li><a class="zeile" href="#wahlkreis/${nr}"><div class="haupt">Wahlkreis ${esc(namen[nr] || nr)}
+    <div class="neben">${m.map(x => `${punkt(x.fraktion, x.familie)}${esc(mdbName(x))}`).join(", ") || "Derzeit niemand direkt gewählt"}</div></div>${CHEVRON}</a></li>`;
+};
 async function pinListe() {
-  const p = pins();
-  if (!p.length) return "";
-  const alle = await j("abgeordnete"), da = p.map(id => alle.find(m => m.id === id)).filter(Boolean);
-  if (!da.length) return "";
+  const p = pins(), w = wkrPins();
+  if (!p.length && !w.length) return "";
+  const [alle, namen] = await Promise.all([j("abgeordnete"), w.length ? j("wahlkreise") : {}]), da = p.map(id => alle.find(m => m.id === id)).filter(Boolean);
+  if (!da.length && !w.length) return "";
   const profile = await Promise.all(da.map(m => j(`profil/${m.id}`).catch(() => null)));
-  return `<h2 class="kopfzeile">Angepinnt</h2><ul class="gruppe">${da.map((m, i) => mdbZeile(m, profile[i]?.bis ? `Letzte Rede ${esc(datum(profile[i].bis, true))}` : "Noch keine Rede")).join("")}</ul>
-    <p class="fussnote">Nur in diesem Browser gespeichert.${mailZiel() ? ` <a href="#emails">E-Mails zu diesen Abgeordneten einstellen</a>` : ""}</p>`;
+  return `<h2 class="kopfzeile">Angepinnt</h2><ul class="gruppe">${da.map((m, i) => mdbZeile(m, profile[i]?.bis ? `Letzte Rede ${esc(datum(profile[i].bis, true))}` : "Noch keine Rede")).join("")}${w.map(n => wkrZeile(n, namen, alle)).join("")}</ul>
+    <p class="fussnote">Nur in diesem Browser gespeichert.${mailZiel() ? ` <a href="#emails">${offeneAenderung() ? "Geänderte Auswahl für E-Mails speichern" : "E-Mails einstellen"}</a>` : ""}</p>`;
 }
 
 // ---------- E-Mails: Auswahl an ein eigenes, privates GitHub-Repository übergeben ----------
 // Freigeschaltet wird das je Browser über #emails/<Konto>/<Repository>. Die Seite selbst kennt weder Konto noch Zugangsdaten:
 // Sie öffnet bei GitHub ein ausgefülltes Formular, abgeschickt wird es dort vom angemeldeten Menschen.
-const MAIL = "redenradar.emails", MAILTHEMEN = "redenradar.emailthemen";
+const MAIL = "redenradar.emails", MAILTHEMEN = "redenradar.emailthemen", MAILSTAND = "redenradar.emailstand";
 const lokal = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const merke = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const mailZiel = () => /^[\w-]+\/[\w.-]+$/.test(lokal(MAIL)) ? lokal(MAIL) : "";
+// Ob das Formular bei GitHub wirklich abgeschickt wurde, weiß die Seite nicht. Sie merkt sich nur, mit welcher Auswahl es zuletzt geöffnet wurde.
+const pinStand = () => JSON.stringify([pins().filter(x => /^\d+$/.test(x)).sort(), wkrPins().sort()]);
+const offeneAenderung = () => pinStand() !== (lokal(MAILSTAND) || "[[],[]]");
 async function emailSeite(konto, repo) {
   if (konto && repo && /^[\w-]+\/[\w.-]+$/.test(`${konto}/${repo}`)) { merke(MAIL, `${konto}/${repo}`); history.replaceState(null, "", "#emails"); }
   const ziel = mailZiel(), zurueck = `<a class="zurueck" href="#start">‹ Abgeordnete</a>`;
   if (!ziel) { inhalt.innerHTML = `${zurueck}${kopf("E-Mails", "Benachrichtigungen sind in diesem Browser nicht eingerichtet.")}`; return; }
-  const [alle, liste, t] = await Promise.all([j("abgeordnete"), j("abstimmungsliste"), j("themen")]);
+  const [alle, liste, t, namen] = await Promise.all([j("abgeordnete"), j("abstimmungsliste"), j("themen"), j("wahlkreise")]);
   if (!location.hash.startsWith("#emails")) return;
   const themen = [...new Set([...t[""].map(x => x.thema), ...liste.abstimmungen.map(a => a.thema)])].filter(Boolean);
-  const da = pins().map(id => alle.find(m => m.id === id)).filter(m => m && /^\d+$/.test(m.id));
+  const da = pins().map(id => alle.find(m => m.id === id)).filter(m => m && /^\d+$/.test(m.id)), kreise = wkrPins();
   const wahl = new Set(lokal(MAILTHEMEN).split("|").filter(x => themen.includes(x)));
-  inhalt.innerHTML = `${zurueck}${kopf("E-Mails", "Sie bekommen eine E-Mail, wenn angepinnte Abgeordnete zu Ihren Themen reden oder namentlich abstimmen.")}
+  inhalt.innerHTML = `${zurueck}${kopf("E-Mails", "Sie bekommen eine E-Mail, sobald es von angepinnten Abgeordneten oder aus angepinnten Wahlkreisen eine neue Rede oder namentliche Abstimmung gibt.")}
     <h2 class="kopfzeile">Abgeordnete</h2>
     <ul class="gruppe">${da.map(m => mdbZeile(m)).join("") || `<li><p class="leer">Noch niemand angepinnt. Öffnen Sie ein Profil und tippen Sie auf „Anpinnen“.</p></li>`}</ul>
-    <h2 class="kopfzeile">Themen</h2>
+    <h2 class="kopfzeile">Wahlkreise</h2>
+    <ul class="gruppe">${kreise.map(n => wkrZeile(n, namen, alle)).join("") || `<li><p class="leer">Noch kein Wahlkreis angepinnt. Suchen Sie eine Postleitzahl und tippen Sie neben dem Wahlkreis auf „Anpinnen“.</p></li>`}</ul>
+    <p class="fussnote">Gemeldet wird, was die direkt gewählte Person im Bundestag tut. Wechselt sie, gilt das Abo für die Nachfolge.</p>
+    <h2 class="kopfzeile">Themen eingrenzen</h2>
     <div class="chips umbruch" role="group" aria-label="Themen">${themen.map(x => `<button type="button" aria-pressed="${wahl.has(x)}" data-m="${esc(x)}">${esc(x)}</button>`).join("")}</div>
     <p class="fussnote" id="mail-themen"></p>
     <a class="knopf" id="mail-senden" target="_blank" rel="noopener noreferrer"></a>
     <p class="fussnote">Es öffnet sich ein ausgefülltes Formular bei GitHub. Schicken Sie es dort mit „Create“ ab. Kurz danach kommt eine Bestätigung mit Beispielen per E-Mail. Jede neue Auswahl ersetzt die vorherige.</p>`;
   const zeige = () => {
     $("#mail-themen").textContent = wahl.size ? "Reden, denen kein Thema zugeordnet ist, werden dann nicht gemeldet." : "Kein Thema ausgewählt: Sie werden zu allen Themen benachrichtigt.";
-    const auswahl = JSON.stringify({abgeordnete: da.map(m => m.id), themen: [...wahl]});
+    const auswahl = JSON.stringify({abgeordnete: da.map(m => m.id), wahlkreise: kreise, themen: [...wahl]});
     const a = $("#mail-senden");
-    a.textContent = da.length ? "Auswahl bei GitHub speichern" : "Alle E-Mails abbestellen";
+    a.textContent = da.length || kreise.length ? "Auswahl bei GitHub speichern" : "Alle E-Mails abbestellen";
     a.href = `https://github.com/${ziel}/issues/new?title=Merkliste&body=${encodeURIComponent("Auswahl aus dem Redenradar. Bitte unverändert abschicken.\n\n```json\n" + auswahl + "\n```\n")}`;
   };
   inhalt.querySelectorAll("[data-m]").forEach(b => b.addEventListener("click", () => {
@@ -290,6 +315,7 @@ async function emailSeite(konto, repo) {
     an ? wahl.add(x) : wahl.delete(x);
     b.setAttribute("aria-pressed", an); merke(MAILTHEMEN, [...wahl].join("|")); zeige();
   }));
+  $("#mail-senden").addEventListener("click", () => merke(MAILSTAND, pinStand()));
   zeige();
 }
 
@@ -436,7 +462,7 @@ async function profil(id, reiter = "reden") {
   const ort = a.wkr_name ? (p.land === "DE" ? `Wahlkreis ${esc(a.wkr_name)}` : esc(a.wkr_name)) : (a.wkr_land ? `Landesliste ${esc((BUNDESLAENDER.find(b => b[1] === a.wkr_land) || [])[2] || a.wkr_land)}` : "");
   const partei = p.land === "EU" && p.partei ? ` (${esc(p.partei)})` : "";
   inhalt.innerHTML = `<a class="zurueck" href="${letztePlz ? `#plz/${letztePlz}` : letzterWkr ? `#wahlkreis/${letzterWkr}` : "#start"}">‹ Abgeordnete</a>
-    <button type="button" class="pin" id="pin" aria-pressed="${pins().includes(id)}"></button>
+    <button type="button" class="pin" id="pin" aria-pressed="${pins().includes(id)}">${pinText(pins().includes(id))}</button>
     ${kopf(name, `${punkt(a.fraktion, a.familie)}${esc(fname(a.fraktion, p.land) || p.partei)}${partei} · ${esc(p.parlament)}${ort ? ` · ${ort}` : ""}${p.ende ? ` · ausgeschieden am ${esc(datum(p.ende))}` : ""}`)}
     ${p.familie_name ? `<p class="fussnote" style="margin:-10px 0 14px">Europäische Parteienfamilie: ${esc(p.familie_name)}</p>` : ""}
     <div class="zahlen">
@@ -450,9 +476,7 @@ async function profil(id, reiter = "reden") {
       <button role="tab" data-r="frage">Suche</button>
     </div>
     <div id="reiter-inhalt"></div>`;
-  const pin = $("#pin"), pinText = an => { pin.setAttribute("aria-pressed", an); pin.textContent = an ? "★ Angepinnt" : "☆ Anpinnen"; };
-  pinText(pins().includes(id));
-  pin.addEventListener("click", () => pinText(pinUmschalten(id)));
+  $("#pin").addEventListener("click", e => pinKlick(e.currentTarget, id));
   inhalt.querySelectorAll("[data-r]").forEach(b => {
     b.setAttribute("aria-selected", b.dataset.r === reiter);
     b.addEventListener("click", () => location.hash = `mdb/${id}/${b.dataset.r}`);
@@ -709,7 +733,8 @@ function route() {
 addEventListener("hashchange", route);
 // Gekürzte Listen und Redestellen aufklappen
 inhalt.addEventListener("click", e => {
-  const alle = e.target.closest("[data-alle]"), ganz = e.target.closest("[data-ganz]");
+  const alle = e.target.closest("[data-alle]"), ganz = e.target.closest("[data-ganz]"), wkr = e.target.closest("[data-pin-wkr]");
+  if (wkr) pinKlick(wkr, wkr.dataset.pinWkr, WKRPINS);
   if (alle) alle.closest(".gekuerzt").classList.remove("gekuerzt");
   if (ganz) { const k = ganz.parentElement; k.nextElementSibling.hidden = false; k.remove(); }
 });
