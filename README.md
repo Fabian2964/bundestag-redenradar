@@ -70,9 +70,9 @@ Was automatisch zugeordnet wird und danebenliegen kann:
 - **Redestellen neben Abstimmungen** nach den prägenden Wörtern im Titel der Debatte. Ob Rede und Votum zusammenpassen, wird nicht bewertet.
 - **Abstimmungen in der Sache:** Die Datei `werkzeug/einordnung.mjs` hält für jede Abstimmung fest, worum es ging und ob ein Ja für oder gegen die Vorlage war. Neue Abstimmungen, die dort fehlen, erscheinen mit dem reinen Votum und ohne Deutung.
 - **Teilnahme:** Gezählt werden nur Abstimmungen während der Zeit im Bundestag. Gründe für fehlende Stimmen stehen nicht in den Daten, außer beim Mutterschutz.
-- **Voten** über Name und Fraktion, weil Bundestag und abgeordnetenwatch.de keine gemeinsame Kennung haben.
+- **Voten** über Name und Fraktion, weil die amtlichen Listen keine Kennung der Person enthalten. Die Listen kommen als Excel-Dateien von [bundestag.de](https://www.bundestag.de/parlament/plenum/abstimmung/liste). `werkzeug/abstimmungen-bestand.json` hält Nummern und Titel der Abstimmungen bis Dezember 2026 fest, die von abgeordnetenwatch.de stammen.
 
-Nicht enthalten sind Zwischenrufe, Zwischenfragen, Worte des Präsidiums und Reden von Regierungsmitgliedern ohne Mandat. Quellen sind `dserver.bundestag.de`, die MdB-Stammdaten des Bundestages und abgeordnetenwatch.de (CC0). Die Postleitzahlen stammen aus [OpenWahlkreisMap](https://github.com/maximilion-ai/OpenWahlkreisMap) (MIT) und [yetzt/postleitzahlen](https://github.com/yetzt/postleitzahlen), © OpenStreetMap-Mitwirkende (ODbL). Die Karte (`docs/data/karte.json`, erzeugt mit `werkzeug/karte.mjs`) beruht auf den Wahlkreisgrenzen der Bundeswahlleiterin: © Die Bundeswahlleiterin, Statistisches Bundesamt, Wiesbaden 2024, Grundlage der Geoinformationen © Geobasis-DE / BKG 2024 ([dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)), Grenzen vereinfacht.
+Nicht enthalten sind Zwischenrufe, Zwischenfragen, Worte des Präsidiums und Reden von Regierungsmitgliedern ohne Mandat. Quellen sind `dserver.bundestag.de`, die MdB-Stammdaten und die Namenslisten des Bundestages, dazu Abstimmungstitel bis Dezember 2026 von abgeordnetenwatch.de (CC0). Die Postleitzahlen stammen aus [OpenWahlkreisMap](https://github.com/maximilion-ai/OpenWahlkreisMap) (MIT) und [yetzt/postleitzahlen](https://github.com/yetzt/postleitzahlen), © OpenStreetMap-Mitwirkende (ODbL). Die Karte (`docs/data/karte.json`, erzeugt mit `werkzeug/karte.mjs`) beruht auf den Wahlkreisgrenzen der Bundeswahlleiterin: © Die Bundeswahlleiterin, Statistisches Bundesamt, Wiesbaden 2024, Grundlage der Geoinformationen © Geobasis-DE / BKG 2024 ([dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)), Grenzen vereinfacht.
 
 ## Befehle
 
@@ -94,7 +94,7 @@ Für den laufenden Betrieb reicht es, `alles` einmal pro Sitzungswoche laufen zu
 
 | Parlament | Reden | Abgeordnete | Abstimmungen | Lizenz | Live geprüft |
 |---|---|---|---|---|---|
-| Bundestag (DE) | DIP-API, Protokoll-XML | MdB-Stammdaten | abgeordnetenwatch.de | amtlich / CC0 | nein |
+| Bundestag (DE) | DIP-API, Protokoll-XML | MdB-Stammdaten | Namenslisten des Bundestages | amtlich | nein |
 | Nationalrat (AT) | Filter-API 211, HTML-Protokolle | aus den Protokollen | – (selten) | CC BY 4.0 | nein |
 | Assemblée nationale (FR) | Syceron-XML | AMO10-JSON | Scrutins-JSON | Licence Ouverte | nein |
 | Sejm (PL) | api.sejm.gov.pl, Wortmeldungen | api.sejm.gov.pl | api.sejm.gov.pl | prüfen | nein |
@@ -116,7 +116,7 @@ Parteienfamilien: Zuordnung nach der Fraktion der Partei im EU-Parlament 2024–
 |---|---|---|
 | Plenarprotokolle (XML) | DIP-API des Bundestags, `search.dip.bundestag.de` | amtliche Werke, nach § 5 UrhG wohl gemeinfrei; DIP-Nutzungsbedingungen vor Veröffentlichung prüfen |
 | Stammdaten der Abgeordneten | `bundestag.de`, MdB-Stammdaten (ZIP) | wie oben |
-| Namentliche Abstimmungen | API von abgeordnetenwatch.de | CC0 1.0 |
+| Namentliche Abstimmungen | Namenslisten des Bundestages (Excel), ältere Titel von abgeordnetenwatch.de | amtlich / CC0 1.0 |
 
 Der **DIP-API-Schlüssel**: Der Bundestag veröffentlicht einen öffentlichen Schlüssel mit begrenzter Laufzeit im Informationsblatt zur DIP-API (`dip.bundestag.de/documents/informationsblatt_zur_dip_api.pdf`). Für den Dauerbetrieb einen eigenen Schlüssel beim Bundestag beantragen.
 

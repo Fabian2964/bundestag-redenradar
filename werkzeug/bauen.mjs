@@ -1,7 +1,7 @@
 // Erzeugt aus den geladenen Rohdaten (.cache) die JSON-Dateien der Web-App in docs/data.
 // Aufruf: node werkzeug/bauen.mjs (vorher: node werkzeug/laden.mjs)
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { EINORDNUNG, THEMA_AUTOMATISCH, SONSTIGES } from "./einordnung.mjs";
+import { EINORDNUNG, SONSTIGES } from "./einordnung.mjs";
 
 const CACHE = new URL("../.cache/", import.meta.url), ZIEL = new URL("../docs/data/", import.meta.url);
 const lies = async u => JSON.parse(await readFile(u, "utf8"));
@@ -52,23 +52,11 @@ function fraktion(s) {
   return null;
 }
 
-// ---------- Mandate ----------
-const LAENDER = {"Schleswig-Holstein":"SH","Mecklenburg-Vorpommern":"MV","Hamburg":"HH","Niedersachsen":"NI","Bremen":"HB","Brandenburg":"BB","Sachsen-Anhalt":"ST","Berlin":"BE","Nordrhein-Westfalen":"NW","Sachsen":"SN","Hessen":"HE","Thüringen":"TH","Rheinland-Pfalz":"RP","Bayern":"BY","Baden-Württemberg":"BW","Saarland":"SL"};
+// ---------- Wahlkreise und Namen ----------
 const GRENZEN = [[11,"SH"],[17,"MV"],[23,"HH"],[53,"NI"],[55,"HB"],[65,"BB"],[73,"ST"],[85,"BE"],[149,"NW"],[165,"SN"],[187,"HE"],[195,"TH"],[210,"RP"],[257,"BY"],[295,"BW"],[299,"SL"]];
 const wahlkreise = await lies(new URL("wahlkreise.json", ZIEL));
 const norm = s => s.toLowerCase().replace(/ß/g, "ss").replace(/ı/g, "i").replace(/ł/g, "l").replace(/ø/g, "o").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
-const nameAus = label => label.replace(/ \(Bundestag.*$/, "").trim();
 const heute = new Date().toISOString().slice(0, 10);
-
-const mandate = (await lies(new URL("mandate.json", CACHE))).map(m => {
-  const e = m.electoral_data || {}, wkr = parseInt(e.constituency?.label) || null;
-  const liste = (e.electoral_list?.label || "").replace(/ \(Bundestag.*$/, "").replace(/^Landesliste /, "");
-  const mitglied = (m.fraction_membership || []).slice().sort((a, b) => (b.valid_from || "").localeCompare(a.valid_from || ""))[0];
-  const direkt = e.mandate_won === "constituency";
-  return {mandat: m.id, name: nameAus(m.politician.label), fraktion: fraktion(mitglied?.fraction?.label || mitglied?.label) || "fraktionslos",
-    ende: m.end_date && m.end_date < heute ? m.end_date : null, direkt, wkr: direkt ? wkr : null,
-    land: LAENDER[liste] || (wkr ? GRENZEN.find(([bis]) => wkr <= bis)?.[1] : null) || null};
-});
 
 // ---------- Protokolle ----------
 const ENT = {amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " "};
@@ -124,7 +112,7 @@ const plan = new Map();
 for (const r of reden) { const m = r.top.match(/^Einzelplan (\d\d) \S/); if (m) plan.set(m[1], r.top); }
 for (const r of reden) { const m = r.top.match(/^Einzelplan (\d\d)$/); if (m && plan.has(m[1])) r.top = plan.get(m[1]); }
 
-// ---------- Mitglieder: amtliche Stammdaten des Bundestages, dazu die Mandate von abgeordnetenwatch.de für die Abstimmungen ----------
+// ---------- Mitglieder: amtliche Stammdaten des Bundestages ----------
 const stammXml = await readFile(new URL("stamm/MDB_STAMMDATEN.XML", CACHE), "utf8");
 const isoTag = d => d ? d.split(".").reverse().join("-") : null;
 const mdb = new Map(), namen = new Map();
@@ -139,57 +127,70 @@ for (const [, x] of stammXml.matchAll(/<MDB>([\s\S]*?)<\/MDB>/g)) {
   const nachname = y => [feld(y, "ADEL"), feld(y, "PRAEFIX"), feld(y, "NACHNAME")].filter(Boolean).join(" ");
   mdb.set(id, {id, titel: feld(n, "AKAD_TITEL"), vorname: feld(n, "VORNAME"), nachname: nachname(n), ortszusatz: feld(n, "ORTSZUSATZ"),
     fraktion: (frak && (ende || !feld(frak, "MDBINS_BIS")) && fraktion(feld(frak, "INS_LANG"))) || "fraktionslos",
-    ende: ende && ende < heute ? ende : null, wkr: direkt ? wkr : null, land: feld(wp, "LISTE") || feld(wp, "WKR_LAND") || null, mandat: null});
-  namen.set(id, alle.map(y => norm(`${feld(y, "VORNAME")} ${nachname(y)}`)));
+    ende: ende && ende < heute ? ende : null, wkr: direkt ? wkr : null, land: feld(wp, "LISTE") || feld(wp, "WKR_LAND") || null});
+  // Die Abstimmungslisten nennen Namen ohne „von“, „de“ oder „van“
+  namen.set(id, alle.flatMap(y => [nachname(y), feld(y, "NACHNAME")].map(z => norm(`${feld(y, "VORNAME")} ${z}`))));
 }
-const vergeben = new Set(), ohneMandat = [];
 const ascii = t => t.replace(/oe/g, "o").replace(/ae/g, "a").replace(/ue/g, "u");
-function zuordnen(pruefe) {
-  for (const m of mandate) {
-    if (vergeben.has(m.mandat)) continue;
-    const c = [...mdb.values()].filter(p => !p.mandat && pruefe(norm(m.name), namen.get(p.id), m, p));
-    const eng = c.length > 1 ? c.filter(p => p.fraktion === m.fraktion) : c;
-    if (eng.length === 1) { eng[0].mandat = m.mandat; vergeben.add(m.mandat); }
+const passtUngefaehr = (n, x) => { const v = x.split(" "), w = n.split(" "); return v.at(-1) === w.at(-1) && v.slice(0, -1).some(y => w.slice(0, -1).includes(y)); };
+// Person zu einer Zeile der Abstimmungsliste. Im Zweifel lieber niemand als die falsche Person.
+const gefunden = new Map(), ohneStammdaten = new Set();
+function person(z) {
+  const name = norm(`${z.vorname} ${z.name.replace(/\(.*?\)/g, "")}`), f = fraktion(z.fraktion) || "fraktionslos", k = `${name}|${f}|${z.name}`;
+  if (gefunden.has(k)) return gefunden.get(k);
+  let id = null;
+  for (const regel of [x => x === name, x => ascii(x) === ascii(name), (x, p) => p.fraktion === f && passtUngefaehr(name, x)]) {
+    const c = [...mdb.values()].filter(p => namen.get(p.id).some(x => regel(x, p)));
+    const eng = c.length > 1 ? c.filter(p => p.fraktion === f) : c, ort = eng.length > 1 ? eng.filter(p => p.ortszusatz && z.name.includes(p.ortszusatz.replace(/[()]/g, ""))) : eng;
+    if (ort.length === 1) { id = ort[0].id; break; }
+  }
+  // Ganz neue Mitglieder fehlen in den Stammdaten manchmal noch: dann Name und Kennung aus dem Protokoll
+  if (!id) {
+    const r = [...redner.values()].find(r => !mdb.has(r.id) && norm(`${r.vorname} ${r.nachname}`) === name);
+    if (r) {
+      id = r.id;
+      mdb.set(id, {id, titel: r.titel || "", vorname: r.vorname, nachname: r.nachname, ortszusatz: r.ortszusatz || "", fraktion: f, ende: null, wkr: null, land: null});
+      namen.set(id, [name]);
+    }
+    ohneStammdaten.add(`${z.vorname} ${z.name}${r ? ` (ergänzt als ${id})` : ""}`);
+  }
+  gefunden.set(k, id);
+  return id;
+}
+
+// ---------- Abstimmungen: amtliche Namenslisten ----------
+// Abstimmungen bis Dezember 2026 behalten Nummer und Titel von abgeordnetenwatch.de. So bleiben Einordnung und Links gültig, und nichts Altes gilt als neu.
+const VOTUM = {"ja": "ja", "nein": "nein", "Enthaltung": "enthalten", "ungültig": "nicht abgegeben", "nichtabgegeben": "nicht abgegeben"};
+const bestand = await lies(new URL("abstimmungen-bestand.json", import.meta.url));
+const themaAusTitel = t => Object.entries(THEMEN).find(([, re]) => anzahl(re, t.toLowerCase()))?.[0] || SONSTIGES;
+const polls = (await lies(new URL("namentlich/liste.json", CACHE))).map(a => ({kennung: a.kennung, id: `bt-${a.kennung.replace("_", "-")}`, datum: a.kennung.replace(/^(\d{4})(\d\d)(\d\d).*/, "$1-$2-$3"), titel: a.titel, url: a.url, ...bestand[a.kennung]}))
+  .sort((a, b) => b.datum.localeCompare(a.datum) || b.id.localeCompare(a.id, "de", {numeric: true}));
+for (const p of polls) {
+  const [thema, sache, von, richtung] = EINORDNUNG[p.id] || [themaAusTitel(p.titel), null, null, null];
+  Object.assign(p, {thema, sache, von, richtung, voten: new Map(), mutterschutz: new Set()});
+  for (const z of (await lies(new URL(`namentlich/${p.kennung}.json`, CACHE))).stimmen) {
+    const id = person(z) || `?${z.vorname} ${z.name}`;
+    if (p.voten.has(id)) throw new Error(`${p.kennung}: ${id} steht zweimal in der Liste`);
+    p.voten.set(id, VOTUM[z.votum]);
+    if (z.votum === "nichtabgegeben" && /mutterschutz/i.test(z.bemerkung)) p.mutterschutz.add(id);
   }
 }
-zuordnen((n, alle) => alle.includes(n));
-zuordnen((n, alle) => alle.some(x => ascii(x) === ascii(n)));
-zuordnen((n, alle, m, p) => m.fraktion === p.fraktion && alle.some(x => { const v = x.split(" "), w = n.split(" "); return v.at(-1) === w.at(-1) && v.slice(0, -1).some(y => w.slice(0, -1).includes(y)); }));
-// Ganz neue Mitglieder fehlen in den Stammdaten manchmal noch: dann Name und Fraktion aus Protokoll und Mandatsdaten
-for (const m of mandate) if (!vergeben.has(m.mandat)) {
-  const r = [...redner.values()].find(r => !mdb.has(r.id) && norm(`${r.vorname} ${r.nachname}`) === norm(m.name));
-  if (!r && m.ende) { ohneMandat.push(m.name); continue; }
-  const w = m.name.split(" "), id = r?.id || `aw-${m.mandat}`;
-  mdb.set(id, {...m, id, titel: r?.titel || "", vorname: r?.vorname || w.slice(0, -1).join(" "), nachname: r?.nachname || w.at(-1), ortszusatz: r?.ortszusatz || ""});
-  ohneMandat.push(`${m.name} (ergänzt als ${id})`);
-}
+
 const redendeIds = new Set(reden.map(r => r.redner_id));
 const ohne = [...redner.values()].filter(r => redendeIds.has(r.id) && !mdb.has(r.id));
-const nachMandat = new Map([...mdb.values()].filter(m => m.mandat).map(m => [m.mandat, m]));
+
 
 // Nur Reden von Mitgliedern dieses Bundestags; Regierungsmitglieder ohne Mandat und Gäste bleiben außen vor
 const gueltig = reden.filter(r => mdb.has(r.redner_id)).sort((a, b) => a.datum.localeCompare(b.datum) || a.id.localeCompare(b.id));
 const proMdb = new Map([...mdb.keys()].map(id => [id, []]));
 for (const r of gueltig) { r.themen = themenVon(r.top, r.text, r.woerter); proMdb.get(r.redner_id).push(r); }
 
-// ---------- Abstimmungen ----------
-const VOTUM = {yes: "ja", no: "nein", abstain: "enthalten", no_show: "nicht abgegeben"};
-const HTML = s => klar((s || "").replace(/<\/p>/g, " "));
-const polls = (await lies(new URL("polls.json", CACHE))).map(p => ({id: String(p.id), datum: p.field_poll_date, titel: p.label, felder: (p.field_topics || []).map(t => t.label),
-  url: p.abgeordnetenwatch_url.replace("//api.", "//www.")})).sort((a, b) => b.datum.localeCompare(a.datum) || b.id - a.id);
-for (const p of polls) {
-  const [thema, sache, von, richtung] = EINORDNUNG[p.id] || [THEMA_AUTOMATISCH.find(([t]) => p.felder.includes(t))?.[1] || SONSTIGES, null, null, null];
-  Object.assign(p, {thema, sache, von, richtung, voten: new Map(), mutterschutz: new Set()});
-  for (const v of await lies(new URL(`votes/${p.id}.json`, CACHE))) if (VOTUM[v.vote]) {
-    p.voten.set(v.mandate.id, VOTUM[v.vote]);
-    if (v.vote === "no_show" && /maternity|mutterschutz/i.test(`${v.reason_no_show} ${v.reason_no_show_other}`)) p.mutterschutz.add(v.mandate.id);
-  }
-}
+// ---------- Teilnahme ----------
 const zaehle = voten => { const z = {ja: 0, nein: 0, enthalten: 0, "nicht abgegeben": 0}; for (const v of voten) z[v]++; return z; };
 // Teilnahme: gezählt werden nur Abstimmungen, zu denen die Quelle die Person als Mitglied führt. Mutterschutz zählt nicht als versäumt.
-function teilnahme(mandat) {
-  const alle = polls.filter(p => p.voten.has(mandat)), mutterschutz = alle.filter(p => p.mutterschutz.has(mandat)).length;
-  return {moeglich: alle.length - mutterschutz, abgegeben: alle.filter(p => p.voten.get(mandat) !== "nicht abgegeben").length, mutterschutz};
+function teilnahme(id) {
+  const alle = polls.filter(p => p.voten.has(id)), mutterschutz = alle.filter(p => p.mutterschutz.has(id)).length;
+  return {moeglich: alle.length - mutterschutz, abgegeben: alle.filter(p => p.voten.get(id) !== "nicht abgegeben").length, mutterschutz};
 }
 
 // Passende Redestelle zu einer Abstimmung: Der Titel der Debatte muss die prägenden (seltenen) Wörter des Abstimmungstitels enthalten.
@@ -240,19 +241,19 @@ for (const m of mdb.values()) {
   await schreib(`profil/${m.id}`, {id: m.id, land: "DE", vorname: m.vorname, nachname, titel: m.titel, partei: m.fraktion, parlament: "Bundestag", ende: m.ende,
     aktuell: {wkr_nummer: m.wkr ? String(m.wkr) : null, wkr_name: wkrName, wkr_land: m.land, fraktion: m.fraktion, familie: FAMILIE[m.fraktion]},
     reden: r.length, woerter: r.reduce((n, x) => n + x.woerter, 0), von: r.at(-1)?.datum ?? null, bis: r[0]?.datum ?? null,
-    teilnahme: m.mandat ? teilnahme(m.mandat) : null, ohne_thema: r.filter(x => !x.themen.length).length,
+    teilnahme: teilnahme(m.id), ohne_thema: r.filter(x => !x.themen.length).length,
     themen: Object.entries(themen).map(([thema, reden]) => ({thema, reden})).sort((a, b) => b.reden - a.reden)});
   await schreib(`reden/${m.id}`, r.map(x => ({id: x.id, datum: x.datum, top: x.top, woerter: x.woerter, link: x.link, anfang: x.text.replace(/\n/g, " ").slice(0, 260), themen: x.themen})));
   await schreib(`rede/${m.id}`, Object.fromEntries(r.map(x => [x.id, x.text])));
   const voten = {}, stellenDazu = {};
-  for (const p of polls) if (p.voten.has(m.mandat)) {
-    voten[p.id] = p.mutterschutz.has(m.mandat) ? "mutterschutz" : p.voten.get(m.mandat);
+  for (const p of polls) if (p.voten.has(m.id)) {
+    voten[p.id] = p.mutterschutz.has(m.id) ? "mutterschutz" : p.voten.get(m.id);
     const [stelle] = redestelle(p, r);
     if (stelle) { stellenDazu[p.id] = stelle; stellen++; }
   }
   await schreib(`abstimmungen/${m.id}`, {voten, stellen: stellenDazu});
 }
-const quoten = [...mdb.values()].filter(m => m.mandat && !m.ende).map(m => teilnahme(m.mandat)).filter(t => t.moeglich);
+const quoten = [...mdb.values()].filter(m => !m.ende).map(m => teilnahme(m.id)).filter(t => t.moeglich);
 await schreib("abstimmungsliste", {teilnahme_schnitt: Math.round(1000 * quoten.reduce((n, t) => n + t.abgegeben / t.moeglich, 0) / quoten.length) / 10,
   abstimmungen: polls.map(p => ({id: p.id, datum: p.datum, titel: p.titel, url: p.url, thema: p.thema, sache: p.sache, von: p.von, richtung: p.richtung, gesamt: zaehle(p.voten.values())}))});
 liste.sort((a, b) => a.nachname.localeCompare(b.nachname, "de") || a.vorname.localeCompare(b.vorname, "de"));
@@ -262,8 +263,8 @@ for (const nr of Object.keys(wahlkreise)) {
   const land = GRENZEN.find(([bis]) => +nr <= bis)[1], direkt = liste.filter(m => m.wkr_nummer === nr && !m.ende);
   await schreib(`wahlkreis/${nr}`, {wahlkreis: nr, bundesland: land, direkt: direkt.map(({id, titel, vorname, nachname, fraktion}) => ({id, titel, vorname, nachname, fraktion})),
     abstimmungen: polls.slice(0, 6).map(p => ({id: p.id,
-      direkt: Object.fromEntries(direkt.map(d => [d.id, p.voten.get(mdb.get(d.id).mandat)]).filter(x => x[1])),
-      bundesland: zaehle([...p.voten].filter(([id]) => nachMandat.get(id)?.land === land).map(x => x[1]))}))});
+      direkt: Object.fromEntries(direkt.map(d => [d.id, p.voten.get(d.id)]).filter(x => x[1])),
+      bundesland: zaehle([...p.voten].filter(([id]) => mdb.get(id)?.land === land).map(x => x[1]))}))});
 }
 
 const quartal = d => `${d.slice(0, 4)} Q${Math.ceil(+d.slice(5, 7) / 3)}`;
@@ -297,6 +298,6 @@ await schreib("stand", {reden: gueltig.length, abgeordnete: liste.filter(m => !m
 const direktMandate = liste.filter(m => m.wkr_nummer && !m.ende);
 console.log(JSON.stringify({sitzungen: dateien.length, redenGesamt: reden.length, redenMdB: gueltig.length, aktiveMdB: liste.filter(m => !m.ende).length, ausgeschieden: liste.filter(m => m.ende).length,
   direkt: direktMandate.length, doppelteWkr: direktMandate.length - new Set(direktMandate.map(m => m.wkr_nummer)).size, ohneLand: liste.filter(m => !m.wkr_land).map(m => m.nachname),
-  ohneReden: liste.filter(m => !m.reden).map(m => `${m.vorname} ${m.nachname}`), mandateOhneStammdaten: ohneMandat, stammdatenOhneVoten: [...mdb.values()].filter(m => !m.mandat).map(m => `${m.vorname} ${m.nachname} ${m.fraktion} ${m.ende}`), fraktionen: liste.filter(m => !m.ende).reduce((o, m) => (o[m.fraktion] = (o[m.fraktion] || 0) + 1, o), {}),
+  ohneReden: liste.filter(m => !m.reden).map(m => `${m.vorname} ${m.nachname}`), listenOhneStammdaten: [...ohneStammdaten], stammdatenOhneVoten: [...mdb.values()].filter(m => !polls.some(p => p.voten.has(m.id))).map(m => `${m.vorname} ${m.nachname} ${m.fraktion} ${m.ende}`), fraktionen: liste.filter(m => !m.ende).reduce((o, m) => (o[m.fraktion] = (o[m.fraktion] || 0) + 1, o), {}),
   rednerOhneMandat: ohne.map(r => `${r.vorname} ${r.nachname} (${r.fraktion ?? "Regierung/Gast"}, ${reden.filter(x => x.redner_id === r.id).length})`),
   ohneThema: gueltig.filter(r => !r.themen.length).length, themen: themenListe, polls: polls.length, nichtEingeordnet: polls.filter(p => !p.richtung).map(p => `${p.id} ${p.titel}`), pollsOhneVoten: polls.filter(p => p.voten.size < 600).map(p => `${p.titel}: ${p.voten.size}`), redestellen: stellen}, null, 1));

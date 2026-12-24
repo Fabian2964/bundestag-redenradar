@@ -1,7 +1,7 @@
 // Von Hand eingeordnete namentliche Abstimmungen: Worum ging es in der Sache, und was bedeutet ein Ja?
 // Grundlage sind die Beschreibungen von abgeordnetenwatch.de, geprüft gegen das Stimmverhalten der Fraktionen.
 //
-// Aufbau: Nummer der Abstimmung bei abgeordnetenwatch.de: [Thema, Vorlage in der Sache, Art und Urheber, Richtung]
+// Aufbau: Nummer der Abstimmung (bis Dezember 2026 die von abgeordnetenwatch.de, danach die Kennung des Bundestages, etwa "bt-20270115-1"): [Thema, Vorlage in der Sache, Art und Urheber, Richtung]
 // Richtung  1: Ja = für die Vorlage.
 // Richtung -1: Ja = gegen die Vorlage. Abgestimmt wurde dann über eine Beschlussempfehlung, die Vorlage abzulehnen.
 // Neue Abstimmungen, die hier noch fehlen, zeigt die Seite mit dem reinen Ja oder Nein und ohne Deutung.
@@ -126,9 +126,5 @@ export const EINORDNUNG = {
   6146: [BW, "Bundeswehr im Libanon: UN-Einsatz UNIFIL bis Juni 2026 verlängern", RA, 1],
 };
 
-// Grobe Zuordnung für neue, noch nicht eingeordnete Abstimmungen über die Themen von abgeordnetenwatch.de.
-// Die Reihenfolge zählt: das erste passende Thema gewinnt.
-export const THEMA_AUTOMATISCH = [["Migration und Aufenthaltsrecht", MIG], ["Verteidigung", BW], ["Gesundheit", GES], ["Verkehr", VER], ["Energie", KLIMA], ["Umwelt", KLIMA],
-  ["Landwirtschaft und Ernährung", LAND], ["Raumordnung, Bau- und Wohnungswesen", WOH], ["Bildung und Erziehung", BIL], ["Innere Sicherheit", SICH],
-  ["Soziale Sicherung", SOZ], ["Arbeit und Beschäftigung", SOZ], ["Öffentliche Finanzen, Steuern und Abgaben", HH], ["Wirtschaft", WIR]];
+// Neue Abstimmungen bekommen ihr Thema nach den Stichwortlisten in bauen.mjs, sonst dieses:
 export const SONSTIGES = RECHT;

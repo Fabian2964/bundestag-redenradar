@@ -572,7 +572,7 @@ async function abstimmungen(id, p) {
     <details class="mehr"><summary>Worüber genau abgestimmt wurde</summary><div class="neben">${esc(a.titel)}.
       ${a.richtung === -1 ? "Abgestimmt wurde über die Empfehlung, die Vorlage abzulehnen. Ein Ja war deshalb eine Stimme gegen die Vorlage." : ""}
       ${VOTUM_TEXT[a.votum] ? `Abgegebenes Votum: ${esc(VOTUM_TEXT[a.votum])}.` : ""} Ergebnis: ${esc(zaehlText(a.gesamt))}.
-      <a href="${esc(a.url)}" target="_blank" rel="noopener">Mehr bei abgeordnetenwatch.de</a></div></details></li>`;
+      <a href="${esc(a.url)}" target="_blank" rel="noopener">${/abgeordnetenwatch/.test(a.url) ? "Mehr bei abgeordnetenwatch.de" : "Amtliche Namensliste (PDF)"}</a></div></details></li>`;
   const zusammen = g => {
     const n = f => g.filter(f).length, teile = [[n(a => a.h.art === "dafuer"), "dafür"], [n(a => a.h.art === "dagegen"), "dagegen"], [n(a => !a.h.art && a.votum === "ja"), "Ja"], [n(a => !a.h.art && a.votum === "nein"), "Nein"],
       [n(a => a.votum === "enthalten"), "enthalten"], [n(a => a.votum === "nicht abgegeben"), "nicht abgestimmt"], [n(a => a.votum === "mutterschutz"), "Mutterschutz"]];
@@ -588,7 +588,7 @@ async function abstimmungen(id, p) {
     <div class="themengruppen">${[...gruppen].sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0], "de")).map(([thema, g]) => `<details class="gruppe themengruppe"><summary class="zeile"><span class="haupt">${esc(thema)}<div class="neben">${esc(zusammen(g))}</div></span><span class="wert">${g.length}</span>${CHEVRON}</summary>
       <ul class="gruppe">${g.map(zeile).join("")}</ul></details>`).join("")}</div>
     <p class="fussnote">„Dafür“ und „Dagegen“ beziehen sich auf die genannte Vorlage. Wer dagegen stimmt, kann das Ziel trotzdem teilen.</p>
-    ${mehrInfo("Mehr zu diesen Angaben", `Das gilt auch, wenn über die Empfehlung abgestimmt wurde, eine Vorlage abzulehnen. Eine Gegenstimme kann zum Beispiel daher kommen, dass es einen eigenen Vorschlag gibt. Die Teilnahme zählt nur die Zeit im Bundestag. Die Kurzfassungen stammen vom Redenradar, die Daten von abgeordnetenwatch.de. Redestellen wählt ein Programm nach Stichworten aus; ob Rede und Stimme zusammenpassen, bewerten wir nicht.`)}`;
+    ${mehrInfo("Mehr zu diesen Angaben", `Das gilt auch, wenn über die Empfehlung abgestimmt wurde, eine Vorlage abzulehnen. Eine Gegenstimme kann zum Beispiel daher kommen, dass es einen eigenen Vorschlag gibt. Die Teilnahme zählt nur die Zeit im Bundestag. Die Kurzfassungen stammen vom Redenradar, die Stimmen aus den amtlichen Listen des Bundestages. Redestellen wählt ein Programm nach Stichworten aus; ob Rede und Stimme zusammenpassen, bewerten wir nicht.`)}`;
 }
 
 // ---------- Fragen ----------

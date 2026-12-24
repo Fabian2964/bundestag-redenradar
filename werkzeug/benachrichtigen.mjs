@@ -27,6 +27,8 @@ const gekuerzt = (zeilen, max = 40000) => {
   let n = 0; const passt = zeilen.filter(z => (n += z.length + 1) <= max);
   return passt.join("\n") + (passt.length < zeilen.length ? `\n\nDie Nachricht war zu lang und ist gekürzt. Alles Weitere steht im [Redenradar](${SEITE}).\n` : "");
 };
+// Nachträglich ergänzte oder umnummerierte alte Einträge sind keine Neuigkeit
+const grenze = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10);
 const neueste = l => l.reduce((a, b) => !a || b.datum > a.datum ? b : a, null);
 let anzahl = 0;
 // Einzeln und über Wahlkreise gemerkte Abgeordnete zusammenführen, damit niemand doppelt gemeldet wird
@@ -56,7 +58,7 @@ for (const [id, {filter, kreise}] of personen) {
   if (process.env.BEISPIEL) beispiele.push(...abschnitt(id, p, kreise, [neueste(reden.filter(r => passt(r.themen)))].filter(Boolean),
     [neueste(abstimmungen.filter(a => voten[a.id] && passt([a.thema])))].filter(Boolean), voten));
   if (!alt) continue;
-  const neueReden = reden.filter(r => !bekannt.has(r.id) && passt(r.themen)), neueVoten = abstimmungen.filter(a => voten[a.id] && !bekannt.has(a.id) && passt([a.thema]));
+  const neueReden = reden.filter(r => r.datum >= grenze && !bekannt.has(r.id) && passt(r.themen)), neueVoten = abstimmungen.filter(a => a.datum >= grenze && voten[a.id] && !bekannt.has(a.id) && passt([a.thema]));
   if (!neueReden.length && !neueVoten.length) continue;
   anzahl += neueReden.length + neueVoten.length;
   teile.push(...abschnitt(id, p, kreise, neueReden, neueVoten, voten));
