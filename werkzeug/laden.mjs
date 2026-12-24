@@ -1,6 +1,6 @@
 // Lädt die amtlichen Plenarprotokolle (XML) und die Abstimmungsdaten von abgeordnetenwatch.de in den Ordner .cache.
 // Bereits geladene Protokolle werden nicht erneut abgerufen. Aufruf: node werkzeug/laden.mjs
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -20,11 +20,11 @@ async function hole(url) {
         ["-sSL", "--max-time", "90", "-A", "Redenradar-Importer", "-w", "\n%{http_code}", url], { maxBuffer: 1 << 28, encoding: "utf8" });
       const schnitt = stdout.lastIndexOf("\n"), status = +stdout.slice(schnitt + 1);
       if (status === 404) return null;
-      if (status !== 200) throw new Error(`HTTP ${status}`);
+      if (status !== 200) throw new Error(`HTTP ${status} ${stdout.slice(0, schnitt).replace(/<(style|script)[\s\S]*?<\/\1>|<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300)}`);
       return stdout.slice(0, schnitt);
     } catch (e) {
       if (versuch === 3) throw new Error(`${url}: ${e.message}`);
-      await warte(/429/.test(e.message) ? 60000 * (versuch + 1) : 2000 * 2 ** versuch); // bei 429 bittet der Server um eine Pause
+      await warte(/HTTP 429/.test(e.message) ? 60000 * (versuch + 1) : 2000 * 2 ** versuch); // bei 429 bittet der Server um eine Pause
     }
   }
 }
@@ -68,10 +68,13 @@ if (process.platform === "win32") await starte(`${process.env.SystemRoot}\\Syste
 else await starte("unzip", ["-o", zip, "MDB_STAMMDATEN.XML", "-d", ordner]);
 
 // Ist abgeordnetenwatch.de nicht erreichbar, geht es mit den zuletzt geladenen Abstimmungen weiter, damit neue Reden trotzdem erscheinen.
-// Nach drei Tagen bricht der Ablauf ab, damit der Ausfall auffällt. mandate.json und polls.json werden erst am Ende ersetzt und passen so immer zusammen.
+// Nach sieben Tagen meldet der Ablauf nach dem Veröffentlichen einen Fehler (veraltet.txt), damit der Ausfall auffällt. mandate.json und polls.json werden erst am Ende ersetzt und passen so immer zusammen.
+const veraltet = new URL("veraltet.txt", CACHE);
+await rm(veraltet, { force: true });
 try { await abstimmungenLaden(); } catch (e) {
   const datei = new URL("polls.json", CACHE), tage = existsSync(datei) && existsSync(new URL("mandate.json", CACHE)) ? (Date.now() - (await stat(datei)).mtimeMs) / 864e5 : Infinity;
-  if (tage > 3) throw e;
+  if (tage === Infinity) throw e;
+  if (tage > 7) await writeFile(veraltet, `Abstimmungen seit ${Math.floor(tage)} Tagen nicht aktualisiert\n`);
   console.log(`::warning::Abstimmungen nicht aktualisiert, es gilt der Stand von vor ${tage.toFixed(1)} Tagen: ${e.message}`);
 }
 console.log("Fertig");

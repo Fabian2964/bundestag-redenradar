@@ -51,3 +51,5 @@ jobs:
           git pull -q --rebase
           git push
           gh api -X POST "repos/${{ github.repository }}/pages/builds"
+      - name: Abstimmungen aktuell?
+        run: if [ -f .cache/veraltet.txt ]; then cat .cache/veraltet.txt; exit 1; fi
