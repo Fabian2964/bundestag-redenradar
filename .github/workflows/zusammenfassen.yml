@@ -17,7 +17,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
 
 concurrency:
   group: zusammenfassen
@@ -42,8 +41,6 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       - name: Veröffentlichen
         if: inputs.art != 'probe'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -52,4 +49,3 @@ jobs:
           git commit -qm "Neue Zusammenfassungen"
           git pull -q --rebase
           git push
-          gh api -X POST "repos/${{ github.repository }}/pages/builds"

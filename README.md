@@ -46,7 +46,7 @@ mit Systemfarben. Keine Bibliotheken, keine externen Schriften.
 
 Der Ordner `docs/` enthält eine statische Version mit den **echten** Reden, Abgeordneten und namentlichen Abstimmungen der 21. Wahlperiode, nur für den Bundestag. Sie braucht keinen Server und keine Schlüssel; statt der KI-Fragefunktion gibt es eine Suche nach Stichworten und eine nach Bedeutung.
 
-GitHub holt neue Reden, Abstimmungen und Abgeordnete einmal pro Woche am Samstag selbst (`.github/workflows/aktualisieren.yml`). Von Hand geht es so (Node.js ab Version 18 und `curl`):
+GitHub holt neue Reden, Abstimmungen und Abgeordnete einmal pro Woche am Samstag selbst (`.github/workflows/aktualisieren.yml`). Veröffentlicht wird der Ordner `docs/` über `.github/workflows/veroeffentlichen.yml`; unter Settings, Pages muss als Quelle „GitHub Actions“ stehen. Von Hand geht es so (Node.js ab Version 18 und `curl`):
 
 ```bash
 node werkzeug/laden.mjs      # neue Protokolle, Stammdaten und Abstimmungen nach .cache/ laden

@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
 
 concurrency:
   group: aktualisieren
@@ -39,8 +38,6 @@ jobs:
       - run: node werkzeug/vektoren.mjs
       - run: node werkzeug/pruefen.mjs
       - name: Veröffentlichen
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -55,6 +52,5 @@ jobs:
           fi
           git pull -q --rebase
           git push
-          gh api -X POST "repos/${{ github.repository }}/pages/builds"
       - name: Abstimmungen und Ämter aktuell?
         run: if [ -f .cache/veraltet.txt ]; then cat .cache/veraltet.txt; exit 1; fi
