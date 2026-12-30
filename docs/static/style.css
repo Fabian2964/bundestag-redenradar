@@ -289,3 +289,59 @@ summary.balkenzeile::-webkit-details-marker{display:none}
 .neben .rolle{color:var(--label)}
 .segment.voll a{padding:0 8px}
 @media(max-width:350px){.segment.voll a{font-size:13px;padding:0 4px}}
+
+/* Eigene Haltung */
+.haltungskarte{display:flex;align-items:center;gap:12px;background:var(--knopf);color:#fff;font-size:15px}
+.haltungskarte span{flex:1}
+.haltungskarte b{display:block;font-size:20px;line-height:1.3;margin-bottom:2px}
+.haltungskarte .chevron{stroke:#fff}
+.einstieg{margin-top:20px}
+.unter-zahlen{margin-top:8px}
+a.balkenzeile{color:var(--label)}
+.balkenzeile small{grid-column:1/-1;font-size:13px;color:var(--label2)}
+.balkenzeile.fest{cursor:default}
+.antworten{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.antworten button{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;font:600 15px var(--font);min-height:44px;padding:0 12px;border-radius:10px;background:var(--fuell);color:var(--label);display:flex;align-items:center;justify-content:center}
+.antworten button[aria-pressed=true]{background:var(--knopf);color:#fff}
+.antworten button:focus-visible{outline:3px solid var(--tint);outline-offset:2px}
+.antworten.gross button{min-height:60px;font-size:19px;background:var(--karte);border-radius:14px}
+.antworten.gross button[aria-pressed=true]{background:var(--knopf)}
+.aufloesung{margin-top:10px;font-size:15px}
+.aufloesung p{margin:0}
+.fraktionsvoten{display:grid;gap:4px;margin:8px 0;font-size:13px}
+.fraktionsvoten div:not(.stimmbalken){display:grid;grid-template-columns:6em minmax(0,1fr) 9em;gap:10px;align-items:center}
+.fraktionsvoten .stimmbalken{margin:0}
+.fraktionsvoten span{white-space:nowrap}
+.fraktionsvoten b{font-weight:500}
+.durchgang{max-width:560px;margin:0 auto}
+.durchgang-kopf{display:flex;justify-content:space-between;align-items:center;min-height:44px;color:var(--label2);font-size:15px;font-variant-numeric:tabular-nums}
+.durchgang .textknopf{min-height:44px;display:inline-flex;align-items:center}
+.fortschritt{height:4px;border-radius:2px;background:var(--fuell);overflow:hidden}
+.fortschritt i{display:block;height:100%;background:var(--balken)}
+.frage{min-height:220px;display:flex;flex-direction:column;justify-content:center;padding:24px 0}
+.frage p{margin:0 0 6px;font-size:15px}
+.frage h1{font-size:28px;line-height:1.25;letter-spacing:-.01em;margin:0;overflow-wrap:break-word;hyphens:auto;outline:0}
+.durchgang .ueberspringen{display:flex;justify-content:center;width:100%;margin-top:12px}
+.resultat .wer{margin:0;font-weight:600}
+.resultat .wer>span{display:block;font-weight:400;font-size:15px;color:var(--label2)}
+.resultat .gross{margin:14px 0 8px;font-size:17px}
+.resultat .gross b{display:block;font-size:44px;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.resultat .neben{margin:8px 0 0;font-size:15px}
+.kacheln{display:flex;gap:4px}
+.kacheln i{flex:1;height:12px;border-radius:4px;background:var(--fuell);box-shadow:inset 0 0 0 1px var(--label3)}
+.kacheln .g{background:var(--balken);box-shadow:none}
+.resultat+.weitere{margin:4px 0 0}
+.paar{display:flex;flex-wrap:wrap;gap:2px 20px;margin-top:6px;font-size:15px;color:var(--label2)}
+.paar b{color:var(--label);font-weight:600}
+.rede-kurz summary{font-size:15px!important;line-height:1.4;padding:4px 0;justify-content:space-between}
+.rede-kurz .kurz{margin:6px 0 0}
+.karte.parteien{padding:8px 16px}
+.schalter{cursor:pointer}
+.schalter input{appearance:none;-webkit-appearance:none;flex:none;width:51px;height:31px;margin:0;border-radius:16px;background:var(--grau);position:relative;cursor:pointer}
+.schalter input::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff}
+.schalter input:checked{background:var(--gruen)}
+.schalter input:checked::after{left:22px}
+/* Lesbarkeit: Links im Fließtext nicht nur an der Farbe erkennbar, Tab-Beschriftung mit mehr Kontrast */
+.fussnote a,.neben a,.hinweis a,.fuss p a{text-decoration:underline;text-underline-offset:2px}
+@media(max-width:640px){.tabbar a:not([aria-current=page]){color:var(--label2)}}
+.ergebnis-link{padding:0}

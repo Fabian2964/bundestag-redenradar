@@ -51,6 +51,7 @@ GitHub holt neue Reden, Abstimmungen und Abgeordnete täglich am frühen Morgen 
 ```bash
 node werkzeug/laden.mjs      # neue Protokolle, Stammdaten und Abstimmungen nach .cache/ laden
 node werkzeug/bauen.mjs      # docs/data neu erzeugen, gibt einen Prüfbericht aus
+node werkzeug/haltung.mjs    # Fragen für „Wie hätten Sie gestimmt?“
 node werkzeug/aemter.mjs     # Ämter und Ausschüsse abgleichen, braucht pdftotext (poppler-utils)
 npm ci --ignore-scripts --prefix werkzeug && node werkzeug/vektoren.mjs   # Vektoren für neue Redestellen
 node werkzeug/pruefen.mjs    # Vergleich mit der veröffentlichten Fassung
@@ -64,6 +65,8 @@ Danach `docs/data` und `docs/vektoren` committen und pushen. Der Befehl `exporti
 **Zusammenfassungen:** `werkzeug/zusammenfassen.mjs` fasst Reden ab 150 Wörtern mit Claude Haiku in zwei bis vier Stichpunkten zusammen (`docs/data/kurz`). Der Schlüssel liegt nur in der GitHub-Umgebung `github-pages`. Antworten mit Zahlen, die nicht in der Rede stehen, werden verworfen und einmal neu angefragt. Andere Fehler sind möglich, deshalb steht der Hinweis auf die KI dabei. Von Hand startet der Ablauf unter Actions, „Reden zusammenfassen“; `probe` schreibt nur einen Bericht mit 20 Beispielen.
 
 **Benachrichtigungen:** `werkzeug/benachrichtigen.mjs` stellt neue Reden und Abstimmungen gemerkter Abgeordneter zusammen. Ein gemerkter Wahlkreis steht für die dort direkt gewählte Person, ein Wechsel wird gemeldet. Das Skript verschickt nichts, und die Merkliste gehört in ein privates Repository. Dort legt ein täglicher Ablauf bei Neuigkeiten ein Issue an, und GitHub schickt dazu eine E-Mail. `#emails/<Konto>/<Repository>` schaltet auf der Seite je Browser die Auswahl der Abgeordneten, Wahlkreise und Themen frei. Sie öffnet ein ausgefülltes Issue, das `werkzeug/merkliste.mjs` im privaten Repository übernimmt.
+
+**Eigene Haltung:** Unter `#haltung` entscheiden Besucher echte namentliche Abstimmungen selbst und vergleichen sich mit einer Person und den Fraktionen. `werkzeug/haltung.mjs` legt fest, welche Abstimmungen sich als Frage eignen; neue kommen dazu, sobald sie in `einordnung.mjs` stehen. Gezählt wird nur, wo beide Seiten dafür oder dagegen waren. Die Antworten bleiben im Browser und werden nur auf Wunsch dort gespeichert. Test: `node --test tests/haltung.test.mjs`.
 
 Was automatisch zugeordnet wird und danebenliegen kann:
 

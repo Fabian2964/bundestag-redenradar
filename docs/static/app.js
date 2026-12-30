@@ -232,7 +232,7 @@ async function wahlkreisErgebnis(nrs) {
     const direkt = alle.filter(m => +m.wkr_nummer === nr);
     h += `<div class="pin-kopf"><h2 class="kopfzeile">Wahlkreis ${esc(namen[nr] || nr)}</h2>
         <button type="button" class="pin" data-pin-wkr="${nr}" aria-pressed="${wkrPins().includes(String(nr))}">${pinText(wkrPins().includes(String(nr)))}</button></div>
-      <ul class="gruppe">${direkt.map(m => mdbZeile(m, "Direkt gewählt")).join("")
+      <ul class="gruppe">${(await Promise.all(direkt.map(async m => mdbZeile(m, "Direkt gewählt") + await zuletztZeile(m) + await vergleichsZeile(m.id).catch(() => "")))).join("")
         || `<li><p class="leer">${"Für diesen Wahlkreis ist derzeit niemand mit Direktmandat eingetragen. Seit der Wahlrechtsreform kann ein Wahlkreis ohne direkt gewählte Person bleiben."}</p></li>`}</ul>`;
     if (nr === nrs[0]) h += await abstimmungsUebersicht(nr, kuerzel, land);
   }
@@ -389,7 +389,7 @@ function start() {
   const suche = async () => {
     const wert = q.value.trim(), nr = ++lauf;
     let h;
-    if (!wert && LAND === "DE") h = await pinListe();
+    if (!wert && LAND === "DE") h = await meinUeberblick().catch(() => "") + await pinListe();
     else if (/^\d{5}$/.test(wert)) h = await plzErgebnis(wert).catch(fehler);
     else if (/^\d{1,4}$/.test(wert) && (!LAND || LAND === "DE")) h = `<p class="hinweis">Bitte alle fünf Ziffern der Postleitzahl eingeben.</p>`;
     else {
@@ -522,6 +522,7 @@ async function profil(id, reiter = "reden") {
       <div><b>${zahl(p.woerter)}</b><span>Wörter</span></div>
       <div><b>${p.bis ? esc(new Date(p.bis + "T12:00:00").toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit", year: "2-digit"})) : "–"}</b><span>Letzte Rede</span></div>
     </div>
+    ${p.ende ? "" : `<ul class="gruppe unter-zahlen">${await vergleichsZeile(p.id).catch(() => "")}</ul>`}
     ${aemterKarte(p)}
     <div class="segment voll" role="tablist">
       <button role="tab" data-r="reden">Reden</button>
@@ -768,10 +769,267 @@ async function vergleichSeite(gewaehlt, ansicht) {
   }
 }
 
+// ---------- Eigene Haltung: dieselben Abstimmungen selbst entscheiden und vergleichen ----------
+// Die Antworten bleiben im Arbeitsspeicher der Seite. In diesem Browser gespeichert werden sie nur, wenn man es einschaltet.
+// Sie stehen nie in der Adresse und werden nirgendwohin gesendet.
+const ICHKEY = "redenradar.haltung";
+let ICH = {antworten: {}, themen: [], mdb: "", merken: false};
+try { const g = JSON.parse(localStorage.getItem(ICHKEY)); if (g?.antworten && Array.isArray(g.themen)) ICH = {...ICH, ...g, merken: true}; } catch {}
+const ichSichern = () => { try { ICH.merken ? localStorage.setItem(ICHKEY, JSON.stringify(ICH)) : localStorage.removeItem(ICHKEY); return true; } catch { return false; } };
+const beantwortet = () => Object.keys(ICH.antworten).filter(id => ICH.antworten[id] !== "egal");
+const WAHL = {dafuer: "Dafür", dagegen: "Dagegen", enthalten: "Enthalten"};
+const VON_THEMA = t => t === "Recht und Parlament" ? "Recht" : t;
+
+let haltungsDaten;
+const haltungLaden = () => haltungsDaten ??= Promise.all([j("haltung"), j("abstimmungsliste")]).then(([h, l]) => {
+  const nach = new Map(l.abstimmungen.map(a => [a.id, a])), kern = new Set(h.kern), fragen = h.fragen.map(id => nach.get(id)).filter(Boolean), themen = new Map();
+  for (const a of [...fragen].sort((x, y) => kern.has(y.id) - kern.has(x.id) || y.datum.localeCompare(x.datum))) themen.set(a.thema, [...(themen.get(a.thema) || []), a]);
+  return {nach, fragen, themen, kern: h.kern.map(id => nach.get(id)), fraktionen: h.fraktionen};
+}).catch(e => { haltungsDaten = null; throw e; });
+const JE_THEMA = 4;
+const auswahlFragen = H => ICH.themen.length ? ICH.themen.flatMap(t => (H.themen.get(t) || []).slice(0, JE_THEMA)) : H.kern;
+
+// Was jemand in der Sache gestimmt hat: "dafuer", "dagegen", "enthalten" oder "" (nicht abgestimmt oder noch nicht im Bundestag)
+const inDerSache = (votum, a) => votum === "enthalten" ? "enthalten" : haltung(votum, a.richtung).art || "";
+// Mehrheit einer Fraktion. Bei Gleichstand gibt es keine Position.
+function mehrheit(z) {
+  if (!z) return "";
+  const [oben, zweite] = [...z].sort((a, b) => b - a);
+  return !oben || oben === zweite ? "" : ["dafuer", "dagegen", "enthalten"][z.indexOf(oben)];
+}
+// Gezählt wird nur, wo beide Seiten Ja oder Nein gesagt haben.
+function abgleich(position) {
+  const r = {gleich: [], anders: [], offen: []};
+  for (const id of beantwortet()) {
+    const p = position(id);
+    (p !== "dafuer" && p !== "dagegen" ? r.offen : p === ICH.antworten[id] ? r.gleich : r.anders).push(id);
+  }
+  return {...r, von: r.gleich.length + r.anders.length};
+}
+const abgleichMdb = async (id, H) => { const {voten, stellen} = await j(`abstimmungen/${id}`); return {...abgleich(x => H.nach.has(x) ? inDerSache(voten[x], H.nach.get(x)) : ""), voten, stellen}; };
+const prozentText = (n, von) => `${Math.round(100 * n / von)} Prozent`;
+const eigeneListe = () => beantwortet().length;
+
+// Eine Zeile, die überall denselben Stand zeigt: im Wahlkreis, im Profil und auf der Startseite
+async function vergleichsZeile(id) {
+  const ziel = `<li><a class="zeile" href="#haltung/mit/${esc(id)}"><span class="haupt">`;
+  if (!eigeneListe()) return `${ziel}<span class="tint">Mit meiner Haltung vergleichen</span></span>${CHEVRON}</a></li>`;
+  const H = await haltungLaden(), a = await abgleichMdb(id, H);
+  return `${ziel}Übereinstimmung mit mir</span><span class="wert">${a.von ? `${a.gleich.length} von ${a.von}` : "noch offen"}</span>${CHEVRON}</a></li>`;
+}
+async function letzteRede(id, thema) {
+  const r = (await j(`reden/${id}`)).find(x => !thema || x.themen.includes(thema));
+  return r && {...r, kurz: (await kurzVon(id))[r.id]};
+}
+const zuletztZeile = async m => { const r = await letzteRede(m.id).catch(() => null); return r ? `<li class="abst"><div class="datum">Zuletzt gesagt, ${esc(datum(r.datum, true))}</div>${redeKarte(m.id, r)}</li>` : ""; };
+const redeKarte = (id, r) => `<details class="mehr rede-kurz"><summary>${esc(r.top || "Rede im Plenum")}</summary>
+    ${kurzHtml(r.kurz, true) || `<p class="neben">Zu dieser Rede gibt es keine Zusammenfassung.</p>`}
+    <a class="protokoll" href="${esc(r.link)}" target="_blank" rel="noopener">Amtliches Protokoll</a></details>`;
+
+// Oben auf der Startseite: der eigene Wahlkreis auf einen Blick, sobald eine Person zum Vergleichen feststeht
+async function meinUeberblick() {
+  if (!ICH.mdb) return `<ul class="gruppe einstieg"><li><a class="zeile" href="#haltung"><span class="haupt">Wie hätten Sie gestimmt?<div class="neben">Echte Abstimmungen selbst entscheiden und vergleichen</div></span>${CHEVRON}</a></li></ul>`;
+  const m = (await j("abgeordnete")).find(x => x.id === ICH.mdb);
+  if (!m) return "";
+  const r = await letzteRede(m.id).catch(() => null);
+  return `<h2 class="kopfzeile">Mein Vergleich</h2><ul class="gruppe">${mdbZeile(m, m.wkr_name ? `Wahlkreis ${esc(m.wkr_name)}` : "Landesliste")}${await vergleichsZeile(m.id).catch(() => "")}
+    ${r ? `<li class="abst"><div class="datum">Zuletzt gesagt, ${esc(datum(r.datum, true))}</div>${redeKarte(m.id, r)}</li>` : ""}</ul>`;
+}
+
+const FRAKTIONEN = ["CDU/CSU", "AfD", "SPD", "Grüne", "Linke"];
+const antwortKnoepfe = a => `<div class="antworten" role="group" aria-label="Ihre Haltung">${["dafuer", "dagegen"].map(w => `<button type="button" data-frage="${esc(a.id)}" data-wahl="${w}" aria-pressed="${ICH.antworten[a.id] === w}">${WAHL[w]}</button>`).join("")}</div>`;
+// Erst nach der eigenen Antwort sichtbar: von wem der Vorschlag kam und wer wie gestimmt hat
+function aufloesung(a, H) {
+  return `<div class="neben">${esc(a.von)}, abgestimmt am ${esc(datum(a.datum))}</div>
+    <div class="fraktionsvoten">${FRAKTIONEN.map(f => { const z = H.fraktionen[a.id]?.[f] || [0, 0, 0], n = z[0] + z[1] + z[2]; return `<div><span>${punkt(f)}${esc(f)}</span>${n ? stimmBalken({ja: z[0], nein: z[1], enthalten: z[2]}, 1) : ""}<b>${n ? `${WAHL[mehrheit(z)] || "Geteilt"}${Math.max(...z) < n * .9 ? `, ${zahl(Math.max(...z))} von ${zahl(n)}` : ""}` : "–"}</b></div>`; }).join("")}</div>
+    <div class="neben">Grün: dafür, rot: dagegen, grau: enthalten. Amtlicher Titel: ${esc(a.titel)}.${a.richtung === -1 ? " Abgestimmt wurde über die Empfehlung, die Vorlage abzulehnen. Ein Ja war deshalb eine Stimme dagegen." : ""} <a href="${esc(a.url)}" target="_blank" rel="noopener">Quelle</a></div>`;
+}
+
+const DATENSCHUTZ = "Ihre Antworten bleiben auf diesem Gerät und werden nicht übertragen.";
+function speicherZeile() {
+  return `<ul class="gruppe"><li><label class="zeile schalter"><span class="haupt">Auf diesem Gerät merken<div class="neben">${ICH.merken ? "Gespeichert, bis Sie es ausschalten." : "Sonst sind die Antworten nach dem Schließen weg."}</div></span><input type="checkbox" role="switch" id="h-merken"${ICH.merken ? " checked" : ""}></label></li>
+    <li><button type="button" class="zeile mehr" id="h-weg">Antworten löschen</button></li></ul><p class="fussnote">${DATENSCHUTZ}</p>`;
+}
+function speicherBinden() {
+  $("#h-merken")?.addEventListener("change", e => {
+    ICH.merken = e.target.checked;
+    const ok = ichSichern();
+    if (!ok) { ICH.merken = false; e.target.checked = false; }
+    e.target.closest("label").querySelector(".neben").textContent = !ok ? "Dieser Browser erlaubt kein Speichern." : ICH.merken ? "Gespeichert, bis Sie es ausschalten." : "Sonst sind die Antworten nach dem Schließen weg.";
+  });
+  $("#h-weg")?.addEventListener("click", () => { ICH = {antworten: {}, themen: [], mdb: "", merken: false}; ichSichern(); location.hash = "haltung"; });
+}
+
+let lauf = null; // laufender Durchgang: {fragen, i}
+async function haltungSeite(teil, id) {
+  const H = await haltungLaden();
+  if (!location.hash.startsWith("#haltung")) return;
+  document.title = "Wie hätten Sie gestimmt? – Redenradar";
+  if (teil === "mit" && id) {
+    const m = (await j("abgeordnete")).find(x => x.id === id);
+    if (m) { ICH.mdb = id; ichSichern(); }
+    return eigeneListe() ? ergebnis(H) : haltungStart(H, m);
+  }
+  if (teil === "fragen") return lauf ? frageKarte(H) : haltungStart(H);
+  if (teil === "ergebnis") return eigeneListe() ? ergebnis(H) : haltungStart(H);
+  haltungStart(H, ICH.mdb && (await j("abgeordnete")).find(x => x.id === ICH.mdb));
+}
+
+function haltungStart(H, m) {
+  inhalt.innerHTML = `<a class="zurueck" href="#vergleich">‹ Themen</a>
+    ${kopf("Wie hätten Sie gestimmt?", m ? `Entscheiden Sie selbst und vergleichen Sie sich mit ${esc(mdbName(m))}.` : "Entscheiden Sie selbst und vergleichen Sie sich mit Ihren Abgeordneten.")}
+    <button type="button" class="knopf" id="h-los"></button>
+    <p class="fussnote" id="h-umfang" role="status"></p>
+    ${eigeneListe() ? `<a class="link ergebnis-link" href="#haltung/ergebnis">Bisheriges Ergebnis ansehen</a>` : ""}
+    <h2 class="kopfzeile">Nur Themen, die mir wichtig sind</h2>
+    <div class="chips umbruch" role="group" aria-label="Themen">${[...H.themen.keys()].sort((a, b) => a.localeCompare(b, "de")).map(t => `<button type="button" data-wichtig="${esc(t)}" aria-pressed="${ICH.themen.includes(t)}">${esc(VON_THEMA(t))}</button>`).join("")}</div>
+    <p class="fussnote">${DATENSCHUTZ}</p>
+    ${mehrInfo("Woher die Fragen kommen", `Alle Fragen sind namentliche Abstimmungen des Bundestages seit 2025. Weggelassen sind ganze Haushalte, Abstimmungen über mehrere Dinge zugleich, Wiederholungen und Fragen, die ohne Fachwissen kaum zu beantworten sind. Die Kurzfassung mischt Vorschläge aller Seiten: vier aus der Koalition, drei von den Grünen, je zwei von Linken und AfD, einer fraktionsübergreifend. Von wem ein Vorschlag stammt, erfahren Sie erst nach Ihrer Antwort.`)}`;
+  const zeige = () => {
+    const f = auswahlFragen(H), offen = f.filter(a => !ICH.antworten[a.id]).length;
+    $("#h-umfang").textContent = `${ICH.themen.length ? `${f.length} ${f.length === 1 ? "Frage" : "Fragen"} zu Ihren Themen` : `Ohne Auswahl: ${f.length} Fragen quer durch die Themen`}${offen && offen < f.length ? `, ${offen} noch offen` : ""}.`;
+    $("#h-los").textContent = offen < f.length ? offen ? "Weiter" : "Antworten durchgehen" : "Los geht’s";
+  };
+  inhalt.querySelectorAll("[data-wichtig]").forEach(b => b.addEventListener("click", () => {
+    const t = b.dataset.wichtig, an = !ICH.themen.includes(t);
+    ICH.themen = an ? [...ICH.themen, t] : ICH.themen.filter(x => x !== t);
+    b.setAttribute("aria-pressed", an); ichSichern(); zeige();
+  }));
+  $("#h-los").addEventListener("click", () => { const f = auswahlFragen(H), i = f.findIndex(a => !ICH.antworten[a.id]); lauf = {fragen: f, i: Math.max(0, i)}; location.hash = "haltung/fragen"; });
+  zeige();
+}
+
+function frageKarte(H) {
+  const {fragen, i} = lauf, a = fragen[i], bisher = ICH.antworten[a.id];
+  inhalt.innerHTML = `<div class="durchgang">
+    <div class="durchgang-kopf"><button type="button" class="textknopf" id="h-zurueck">‹ ${i ? "Zurück" : "Themen wählen"}</button><span>${i + 1} von ${fragen.length}</span></div>
+    <div class="fortschritt" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="${fragen.length}" aria-valuenow="${i}"><i style="width:${(100 * i / fragen.length).toFixed(1)}%"></i></div>
+    <section class="frage"><p class="datum">${esc(a.thema)}</p><h1 tabindex="-1">${esc(a.sache)}</h1></section>
+    <div class="antworten gross" role="group" aria-label="Ihre Haltung">${["dafuer", "dagegen"].map(w => `<button type="button" data-w="${w}" aria-pressed="${bisher === w}">${WAHL[w]}</button>`).join("")}</div>
+    <button type="button" class="textknopf ueberspringen" data-w="egal">Überspringen</button>
+  </div>`;
+  inhalt.querySelector("h1").focus({preventScroll: true});
+  $("#h-zurueck").addEventListener("click", () => { if (!i) { location.hash = "haltung"; return; } lauf.i--; frageKarte(H); });
+  inhalt.querySelectorAll("[data-w]").forEach(b => b.addEventListener("click", () => {
+    ICH.antworten[a.id] = b.dataset.w; ichSichern();
+    if (i + 1 < fragen.length) { lauf.i++; frageKarte(H); return; }
+    lauf = null; location.hash = eigeneListe() ? "haltung/ergebnis" : "haltung";
+  }));
+}
+
+// Auswahl der Person zum Vergleichen: Postleitzahl oder Name
+function personWaehlen(ziel, H) {
+  ziel.innerHTML = `<form class="suchfeld" role="search" onsubmit="return false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input type="search" id="h-wer" placeholder="Postleitzahl oder Name" aria-label="Postleitzahl oder Name" autocomplete="off" enterkeyhint="search"></form><div id="h-personen" aria-live="polite"></div>`;
+  let nr = 0;
+  $("#h-wer").addEventListener("input", async e => {
+    const w = e.target.value.trim(), n = ++nr;
+    let liste = [], text = "";
+    const alle = (await j("abgeordnete")).filter(m => !m.ende);
+    if (/^\d{5}$/.test(w)) {
+      const kreise = [].concat((await j("plz"))[w] ?? []);
+      liste = kreise.flatMap(k => alle.filter(m => +m.wkr_nummer === k));
+      if (!kreise.length) text = "Zu dieser Postleitzahl haben wir keinen Wahlkreis gefunden.";
+      else if (!liste.length) { const [, land, name] = bundeslandVon(kreise[0]); liste = alle.filter(m => m.wkr_land === land); text = `In diesem Wahlkreis ist derzeit niemand direkt gewählt. Wählen Sie jemanden aus ${name}.`; }
+      else if (kreise.length > 1) text = "Diese Postleitzahl reicht über mehrere Wahlkreise. Welcher gilt, hängt von der Straße ab.";
+    } else if (/^\D{2,}/.test(w)) { liste = alle.filter(m => `${m.vorname} ${m.nachname}`.toLowerCase().includes(w.toLowerCase())).slice(0, 8); if (!liste.length) text = "Niemanden mit diesem Namen gefunden."; }
+    if (n !== nr || !$("#h-personen")) return;
+    $("#h-personen").innerHTML = `${text ? `<p class="fussnote">${esc(text)}</p>` : ""}${liste.length ? `<ul class="gruppe">${liste.map(m => `<li><a class="zeile" href="#haltung/mit/${esc(m.id)}"><span class="haupt">${esc(mdbName(m))}<div class="neben">${punkt(m.fraktion)}${esc(m.fraktion)}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}</div></span>${CHEVRON}</a></li>`).join("")}</ul>` : ""}`;
+  });
+}
+
+async function ergebnis(H) {
+  const alle = await j("abgeordnete"), m = alle.find(x => x.id === ICH.mdb), n = eigeneListe();
+  const partei = FRAKTIONEN.map(f => ({f, r: abgleich(id => mehrheit(H.fraktionen[id]?.[f]))})).sort((x, y) => (y.r.von ? y.r.gleich.length / y.r.von : -1) - (x.r.von ? x.r.gleich.length / x.r.von : -1) || y.r.von - x.r.von);
+  let person = "";
+  if (m) {
+    const r = await abgleichMdb(m.id, H), name = esc(mdbName(m));
+    // Wie oft stimmt die Person über alle Abstimmungen hinweg wie die Mehrheit ihrer Fraktion?
+    const treu = Object.entries(H.fraktionen).map(([id, z]) => [inDerSache(r.voten[id], H.nach.get(id)), mehrheit(z[m.fraktion])]).filter(([p, f]) => p && f), wie = treu.filter(([p, f]) => p === f).length;
+    const zeile = id => { const a = H.nach.get(id), v = r.voten[id], p = inDerSache(v, a);
+      return `<li class="abst"><div class="datum">${esc(a.thema)}</div><h3>${esc(a.sache)}</h3>
+        <div class="paar"><span>Sie <b>${WAHL[ICH.antworten[id]]}</b></span><span>${esc(m.nachname)} <b>${WAHL[p] || (v ? VOTUM_TEXT[v] || "Nicht abgestimmt" : "Noch nicht im Bundestag")}</b></span></div>
+        ${r.stellen[id] ? `<details class="mehr"><summary>Was ${esc(m.nachname)} dazu sagte</summary><div class="aus-reden"><q>${esc(kuerze(r.stellen[id].text, 320))}</q><div class="neben">Automatisch ausgewählt. <a href="${esc(r.stellen[id].link)}" target="_blank" rel="noopener">Rede vom ${esc(datum(r.stellen[id].datum, true))}</a></div></div></details>` : ""}
+        <details class="mehr"><summary>So stimmten die Fraktionen</summary>${aufloesung(a, H)}</details></li>`; };
+    const block = (titel, l, offen) => l.length ? `<details class="gruppe themengruppe"${offen ? " open" : ""}><summary class="zeile"><span class="haupt">${titel}</span><span class="wert">${l.length}</span>${CHEVRON}</summary><ul class="gruppe">${l.map(zeile).join("")}</ul></details>` : "";
+    const themen = ICH.themen.length ? ICH.themen : [...new Set(beantwortet().map(id => H.nach.get(id).thema))], p = await j(`profil/${m.id}`);
+    const reden = (await Promise.all(themen.map(async t => { const z = p.themen.find(x => x.thema === t); return z && {t, n: z.reden, r: await letzteRede(m.id, t)}; }))).filter(x => x?.r).sort((a, b) => b.n - a.n);
+    const stumm = themen.filter(t => t !== "Recht und Parlament" && !reden.some(x => x.t === t));
+    person = `<section class="karte resultat"><p class="wer">Sie und <a href="#mdb/${esc(m.id)}">${name}</a><span>${punkt(m.fraktion)}${esc(m.fraktion)}${m.wkr_name ? ` · ${esc(m.wkr_name)}` : ""}</span></p>
+        ${r.von ? `<p class="gross"><b>${r.gleich.length} von ${r.von}</b> gleich entschieden</p>
+        <div class="kacheln" role="img" aria-label="${r.gleich.length} gleich, ${r.anders.length} anders">${"<i class=\"g\"></i>".repeat(r.gleich.length)}${"<i></i>".repeat(r.anders.length)}</div>
+        <p class="neben">Das sind ${prozentText(r.gleich.length, r.von)}.${r.offen.length ? ` ${r.offen.length === 1 ? "Eine weitere Frage zählt" : `${r.offen.length} weitere Fragen zählen`} nicht, weil ${name} sich enthalten oder nicht abgestimmt hat.` : ""}</p>` : `<p>${name} hat bei keiner dieser Abstimmungen mit Ja oder Nein gestimmt.</p>`}
+        ${m.fraktion !== "fraktionslos" && treu.length ? `<p class="neben">Gut zu wissen: ${name} stimmte in ${zahl(wie)} von ${zahl(treu.length)} Abstimmungen wie die Mehrheit der eigenen Fraktion.</p>` : ""}</section>
+      <details class="weitere"><summary>Mit jemand anderem vergleichen</summary><div id="h-wahl"></div></details>
+      <h2 class="kopfzeile">Frage für Frage</h2><div class="themengruppen">${block("Anders entschieden", r.anders, r.anders.length < 6)}${block("Gleich entschieden", r.gleich)}${block("Nicht vergleichbar", r.offen)}</div>
+      <p class="fussnote">Wer einen Vorschlag ablehnt, kann das Ziel trotzdem teilen. Koalitionen lehnen Vorschläge der Opposition fast immer ab.</p>
+      ${reden.length || stumm.length ? `<h2 class="kopfzeile">Was ${esc(m.nachname)} zu ${ICH.themen.length ? "Ihren" : "diesen"} Themen sagt</h2><ul class="gruppe gekuerzt">${reden.map(x => `<li class="abst"><div class="datum">${esc(x.t)} · ${anzahlReden(x.n)}, zuletzt ${esc(datum(x.r.datum, true))}</div>${redeKarte(m.id, x.r)}</li>`).join("")}${stumm.length ? `<li><p class="leer">Keine Rede zugeordnet: ${esc(stumm.join(", "))}</p></li>` : ""}
+        ${reden.length > 3 ? `<li class="nur-gekuerzt"><button type="button" class="zeile mehr" data-alle>Alle ${reden.length} Themen zeigen</button></li>` : ""}</ul>` : ""}`;
+  }
+  if (!/^#haltung\/(ergebnis|mit)/.test(location.hash)) return;
+  inhalt.innerHTML = `<a class="zurueck" href="#haltung">‹ Fragen</a>${kopf("Ihr Vergleich", `${n} ${n === 1 ? "Frage" : "Fragen"} beantwortet`)}
+    ${person || `<h2 class="kopfzeile">Mit wem vergleichen?</h2><div id="h-wahl"></div>`}
+    <h2 class="kopfzeile">Fraktionen im Vergleich</h2>
+    <ul class="gruppe balkenliste">${partei.map(({f, r}) => `<li><div class="balkenzeile fest"><span>${punkt(f)}${esc(f)}</span><b>${r.von ? `${r.gleich.length} von ${r.von}` : "–"}</b><i style="width:${r.von ? (100 * r.gleich.length / r.von).toFixed(1) : 0}%;background:${farbe(f)}"></i></div></li>`).join("")}</ul>
+    <p class="fussnote">Verglichen wird mit der Mehrheit der Fraktion. Keine Wahlempfehlung.</p>
+    ${mehrInfo("So wird gerechnet", "Gezählt werden nur Fragen, bei denen Sie und die andere Seite dafür oder dagegen waren. Übersprungene Fragen, Enthaltungen und fehlende Stimmen zählen nicht mit, deshalb unterscheiden sich die Gesamtzahlen. Alle Fragen zählen gleich viel. Verglichen wird die Stimme zur Vorlage, nicht die Begründung. Wenige Antworten ergeben nur ein grobes Bild.")}
+    <h2 class="kopfzeile">Ihre Antworten</h2>${speicherZeile()}`;
+  personWaehlen($("#h-wahl"), H); speicherBinden();
+}
+
+// ---------- Themen ----------
+async function themenListe() {
+  inhalt.innerHTML = laden();
+  const [{"": liste, ohne}, H] = await Promise.all([j("themen"), haltungLaden()]);
+  const m = ICH.mdb && (await j("abgeordnete")).find(x => x.id === ICH.mdb), r = m && eigeneListe() ? await abgleichMdb(m.id, H) : null;
+  const themen = [...liste].filter(t => t.reden || H.themen.has(t.thema)).sort((a, b) => b.reden - a.reden), max = Math.max(...themen.map(t => t.reden));
+  for (const t of H.themen.keys()) if (!themen.some(x => x.thema === t)) themen.push({thema: t, reden: 0});
+  if (!/^#(vergleich|themen)/.test(location.hash)) return;
+  inhalt.innerHTML = `${kopf("Themen", "Was ist Ihnen wichtig, und wie entscheidet der Bundestag?")}
+    <a class="karte haltungskarte" href="#haltung${eigeneListe() ? "/ergebnis" : ""}"><span><b>${r?.von ? `Sie und ${esc(mdbName(m))}: ${r.gleich.length} von ${r.von} gleich` : eigeneListe() ? "Ihr Vergleich" : "Wie hätten Sie gestimmt?"}</b>
+      ${eigeneListe() ? `${eigeneListe()} ${eigeneListe() === 1 ? "Frage" : "Fragen"} beantwortet. Ergebnis ansehen` : `${H.kern.length} echte Abstimmungen, selbst entschieden. Danach sehen Sie, wer genauso gestimmt hat.`}</span>${CHEVRON}</a>
+    <h2 class="kopfzeile">Alle Themen</h2>
+    <ul class="gruppe balkenliste">${themen.map(t => { const f = H.themen.get(t.thema) || [], b = f.filter(a => WAHL[ICH.antworten[a.id]]).length;
+      return `<li><a class="balkenzeile" href="#vergleich/${encodeURIComponent(t.thema)}"><span>${esc(t.thema)}</span>${CHEVRON}${t.reden ? `<i style="width:${(100 * t.reden / max).toFixed(1)}%"></i>` : ""}<small>${[t.reden ? anzahlReden(t.reden) : "", f.length ? `${b ? `${b} von ` : ""}${f.length} ${f.length === 1 ? "Frage" : "Fragen"}${b ? " beantwortet" : ""}` : ""].filter(Boolean).join(" · ")}</small></a></li>`; }).join("")}</ul>
+    ${mehrInfo("So wird gezählt", `Ein Programm ordnet die Reden nach Stichworten zu und kann danebenliegen. Eine Rede kann zu mehreren Themen zählen. Bei ${zahl(ohne)} von ${zahl(STAND.reden)} Reden passt keines der Themen eindeutig, oft sind das kurze Fragen und Antworten.`)}`;
+}
+
+async function themaSeite(thema) {
+  inhalt.innerHTML = laden();
+  const [{"": liste, fraktionen}, H, trends] = await Promise.all([j("themen"), haltungLaden(), j("trends")]);
+  const t = liste.find(x => x.thema === thema), fragen = H.themen.get(thema) || [];
+  if (!t && !fragen.length) return themenListe();
+  const m = ICH.mdb && (await j("abgeordnete")).find(x => x.id === ICH.mdb), voten = m ? (await j(`abstimmungen/${m.id}`)).voten : null;
+  const p = m && await j(`profil/${m.id}`), nReden = p?.themen.find(x => x.thema === thema)?.reden || 0, r = nReden ? await letzteRede(m.id, thema) : null;
+  if (!location.hash.startsWith("#vergleich/")) return;
+  document.title = `${thema} – Redenradar`;
+  const frage = a => { const w = ICH.antworten[a.id], v = voten?.[a.id], pos = m && inDerSache(v, a);
+    return `<h3>${esc(a.sache)}</h3>${antwortKnoepfe(a)}${WAHL[w] ? `<div class="aufloesung">${m ? `<p>${esc(mdbName(m))}: <b>${WAHL[pos] || (v ? VOTUM_TEXT[v] || "Nicht abgestimmt" : "Noch nicht im Bundestag")}</b></p>` : ""}<details class="mehr"${m ? "" : " open"}><summary>So stimmten die Fraktionen</summary>${aufloesung(a, H)}</details></div>` : ""}`; };
+  const f = Object.entries(t?.fraktionen || {}).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...f.map(x => x[1]));
+  const d = trends.DE?.[thema];
+  inhalt.innerHTML = `<a class="zurueck" href="#vergleich">‹ Themen</a>${kopf(thema, t?.reden ? `${anzahlReden(t.reden)} seit ${esc(datum(STAND.von))}` : "")}
+    ${fragen.length ? `<h2 class="kopfzeile">Wie hätten Sie gestimmt?</h2><ul class="gruppe gekuerzt">${fragen.map(a => `<li class="abst" data-karte="${esc(a.id)}">${frage(a)}</li>`).join("")}
+      ${fragen.length > 3 ? `<li class="nur-gekuerzt"><button type="button" class="zeile mehr" data-alle>${fragen.length - 3 === 1 ? "Eine weitere Frage" : `${fragen.length - 3} weitere Fragen`} zeigen</button></li><li hidden></li>` : ""}</ul>
+      <p class="fussnote">Wer wie gestimmt hat, sehen Sie nach Ihrer Antwort. ${eigeneListe() ? "" : DATENSCHUTZ}</p>` : ""}
+    <h2 class="kopfzeile">${m ? `Was ${esc(mdbName(m))} dazu sagt` : "Wie steht Ihr Wahlkreis dazu?"}</h2>
+    ${m ? `<ul class="gruppe">${r ? `<li class="abst"><div class="datum">${anzahlReden(nReden)}, zuletzt ${esc(datum(r.datum, true))}</div>${redeKarte(m.id, r)}</li>` : `<li><p class="leer">Bisher keine Rede, die diesem Thema zugeordnet ist.</p></li>`}<li><a class="zeile" href="#mdb/${esc(m.id)}"><span class="haupt tint">Zum Profil</span>${CHEVRON}</a></li></ul>` : `<div id="h-wahl"></div>`}
+    ${f.length ? `<h2 class="kopfzeile">Wer redet darüber?</h2><div class="karte parteien">${f.map(([x, n]) => `<div class="partei"><span>${punkt(x)}${esc(x)}</span><b>${zahl(n)}</b><i style="width:${(100 * n / max).toFixed(1)}%;background:${farbe(x)}"></i>${fraktionen?.[x] ? `<small>${(100 * n / fraktionen[x]).toLocaleString("de-DE", {maximumFractionDigits: 1})} % aller Reden der ${x === "fraktionslos" ? "Fraktionslosen" : "Fraktion"}</small>` : ""}</div>`).join("")}</div>
+      <p class="fussnote">Gezählt nach heutiger Fraktion. Größere Fraktionen haben mehr Redezeit.</p>` : ""}
+    ${d ? `<h2 class="kopfzeile">Redezeit im Verlauf</h2><div class="karte diagramm"><svg id="kurve" role="img"></svg></div><p class="fussnote">Anteil des Themas an allen gesprochenen Wörtern einer Fraktion, je Quartal.</p>` : ""}`;
+  if (d) linien($("#kurve"), d.perioden, d.reihen.map(x => ({name: x.fraktion, farbe: farbe(x.fraktion, x.familie), werte: x.werte})), `Anteil der Redezeit zum Thema ${thema} je Fraktion im Bundestag`);
+  if (!m) personWaehlen($("#h-wahl"), H);
+  inhalt.querySelectorAll("[data-karte]").forEach(li => li.addEventListener("click", e => {
+    const b = e.target.closest("[data-frage]"); if (!b) return;
+    const id = b.dataset.frage, w = b.dataset.wahl;
+    if (ICH.antworten[id] === w) delete ICH.antworten[id]; else ICH.antworten[id] = w;
+    ichSichern(); li.innerHTML = frage(H.nach.get(id)); li.querySelector(`[data-wahl=${w}]`).focus({preventScroll: true});
+  }));
+}
+
 // ---------- Navigation ----------
 function route() {
   const [teil, id, sub] = location.hash.slice(1).split("/").map(decodeURIComponent);
-  const nav = teil === "frage" ? "frage" : (teil === "vergleich" || teil === "themen") ? "vergleich" : "start";
+  const nav = teil === "frage" ? "frage" : ["vergleich", "themen", "haltung"].includes(teil) ? "vergleich" : "start";
   document.querySelectorAll("[data-nav]").forEach(a => a.toggleAttribute("aria-current", false));
   document.querySelectorAll(`[data-nav=${nav}]`).forEach(a => a.setAttribute("aria-current", "page"));
   document.title = "Redenradar";
@@ -781,7 +1039,8 @@ function route() {
   else if (teil === "ausschuss") ausschussSeite(id).catch(e => inhalt.innerHTML = fehler(e));
   else if (teil === "emails") emailSeite(id, sub).catch(e => inhalt.innerHTML = fehler(e));
   else if (teil === "frage") frageSeite();
-  else if (nav === "vergleich") vergleichSeite(id, sub);
+  else if (teil === "haltung") haltungSeite(id, sub).catch(e => inhalt.innerHTML = fehler(e));
+  else if (nav === "vergleich") (sub && sub !== "DE" ? vergleichSeite(id, sub) : id ? themaSeite(id) : themenListe()).catch(e => inhalt.innerHTML = fehler(e));
   else { letzterWkr = ""; const {q, suche} = start(); letztePlz = teil === "plz" && /^\d{5}$/.test(id || "") ? id : ""; q.value = letztePlz; suche(); }
   window.scrollTo(0, 0);
 }
