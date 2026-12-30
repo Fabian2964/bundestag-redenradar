@@ -155,7 +155,7 @@ const BEISPIEL_PLZ = ["60311", "80807", "10117", "04420"];
 const mdbName = m => [m.titel, m.vorname, m.nachname].filter(Boolean).join(" ");
 // ---------- Ämter und Ausschüsse: nur amtliche Angaben, die in zwei Quellen übereinstimmen (werkzeug/aemter.mjs) ----------
 let AMT = {aemter: {}, ausschuesse: {}, unklar: {}, je_person: {}};
-const AMT_TAGE = 14; // Ältere Angaben gelten nicht mehr als aktuell und werden ausgeblendet
+const AMT_TAGE = 16; // ein ausgefallener Wochenlauf plus Verspätung; Ältere Angaben gelten nicht mehr als aktuell und werden ausgeblendet
 function aemterSetzen(d) {
   if (!d || (Date.now() - new Date(d.stand)) / 864e5 > AMT_TAGE) return;
   const je = {};

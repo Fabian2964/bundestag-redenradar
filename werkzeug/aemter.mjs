@@ -226,7 +226,7 @@ async function ablauf() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) try { await ablauf(); } catch (e) {
-  // Bei einem Ausfall bleibt die letzte Fassung mit ihrem Prüfdatum stehen. Nach fünf Tagen meldet der Ablauf einen Fehler, nach 14 Tagen blendet die Seite die Angaben aus.
+  // Bei einem Ausfall bleibt die letzte Fassung mit ihrem Prüfdatum stehen. Nach fünf Tagen meldet der Ablauf einen Fehler, nach 16 Tagen blendet die Seite die Angaben aus.
   const alt = JSON.parse(await readFile(ZIEL, "utf8")).stand, tage = Math.round((new Date(heute) - new Date(alt)) / 864e5);
   console.log(`::warning::Ämter und Ausschüsse nicht aktualisiert, es gilt der Stand vom ${alt}: ${e.message}`);
   if (tage > 5) await appendFile(new URL("veraltet.txt", CACHE), `Ämter und Ausschüsse seit ${tage} Tagen nicht aktualisiert\n`);

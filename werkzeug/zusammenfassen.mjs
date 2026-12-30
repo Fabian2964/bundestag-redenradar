@@ -1,6 +1,6 @@
 // Fasst Reden mit Claude Haiku in Stichpunkten zusammen und schreibt sie nach docs/data/kurz/<Person>.json: {"<Rede>": ["…", "…"]}.
 // Aufruf: node werkzeug/zusammenfassen.mjs probe   20 Beispiele, schreibt nur einen Bericht
-//         node werkzeug/zusammenfassen.mjs neue    fehlende Reden, höchstens 1500 (täglicher Lauf)
+//         node werkzeug/zusammenfassen.mjs neue    fehlende Reden, höchstens 1500 (Lauf nach der Aktualisierung)
 //         node werkzeug/zusammenfassen.mjs alle    fehlende Reden ohne Obergrenze, auch bisher verworfene (von Hand)
 // Der Schlüssel steht in ANTHROPIC_API_KEY. Stapelaufträge kosten die Hälfte und werden bei einem Abbruch beim nächsten Lauf wieder aufgenommen.
 import { readFile, writeFile, readdir, mkdir, appendFile } from "node:fs/promises";
@@ -86,7 +86,7 @@ async function einsammeln(stapel) {
 }
 // Zuerst Aufträge abholen, die ein früherer Lauf nicht mehr einsammeln konnte. Sie sind schon bezahlt.
 if (offen.size) for await (const s of claude.messages.batches.list({limit: 20})) {
-  if (Date.now() - new Date(s.created_at) > 3 * 864e5) break;
+  if (Date.now() - new Date(s.created_at) > 8 * 864e5) break; // länger als der Abstand zwischen zwei Läufen
   if (s.processing_status !== "canceling" && offen.size) await einsammeln(s);
 }
 for (let runde = 1; runde <= 2 && offen.size; runde++) {
@@ -94,7 +94,7 @@ for (let runde = 1; runde <= 2 && offen.size; runde++) {
   console.log(`Runde ${runde}: Auftrag ${stapel.id} mit ${offen.size} Reden`);
   await einsammeln(stapel);
 }
-// Was zweimal nicht brauchbar war, bleibt leer und wird nicht jeden Tag neu bezahlt
+// Was zweimal nicht brauchbar war, bleibt leer und wird nicht bei jedem Lauf neu bezahlt
 for (const r of offen.values()) if (r.versuche >= 2) { kurz.get(r.person)[r.id] = []; console.log(`Ohne Zusammenfassung: ${r.id} (${r.grund})`); }
 await mkdir(KURZ, {recursive: true});
 for (const [id, d] of kurz) if (Object.keys(d).length) await writeFile(new URL(`${id}.json`, KURZ), JSON.stringify(d));

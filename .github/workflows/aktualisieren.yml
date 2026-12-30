@@ -1,10 +1,10 @@
 name: Daten aktualisieren
 
-# Holt neue Reden, Abstimmungen und Abgeordnete, prüft sie und veröffentlicht sie. Läuft zweimal täglich, GitHub startet solche Läufe oft Stunden später.
+# Holt neue Reden, Abstimmungen und Abgeordnete, prüft sie und veröffentlicht sie. Läuft einmal pro Woche am Samstag, GitHub startet solche Läufe oft Stunden später.
 on:
   schedule:
-    - cron: "17 4 * * *"
-    - cron: "17 13 * * *" # zweiter Versuch, falls morgens eine Quelle nicht erreichbar war
+    - cron: "17 4 * * 6" # Samstag früh, nach den Sitzungstagen
+    - cron: "17 13 * * 6" # zweiter Versuch am selben Tag, falls morgens eine Quelle nicht erreichbar war
   workflow_dispatch:
 
 permissions:
